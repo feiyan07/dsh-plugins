@@ -1,6 +1,6 @@
 {
   "name": "@local/office-info-tools",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "公司办公网站信息查询工具（强制只读）：Redmine / License / MeterSphere / OpenStack / GitLab，含办公看板侧边栏、首次使用初始化登录信息（凭据存 DSH 凭据存储，不随包分发）与 GitHub Release 在线升级。",
   "private": true,
   "type": "module",
@@ -32,10 +32,10 @@
       ]
     }
   },
-  "homepage": "https://github.com/feiyan07/dsh-plugins/tree/main/packages/office-info-tools#readme",
+  "homepage": "https://github.com/feiyan07/dsh-plugins/tree/main/plugins/office-info-tools#readme",
   "repository": {
     "type": "git",
     "url": "https://github.com/feiyan07/dsh-plugins.git",
-    "directory": "packages/office-info-tools"
+    "directory": "plugins/office-info-tools"
   }
 }

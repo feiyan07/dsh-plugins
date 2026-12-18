@@ -35,7 +35,7 @@ const info = getPluginInfo();
 const currentVersion = info.version;
 const latestVersion = `${Number(String(currentVersion).split('.')[0]) + 1}.0.0`;
 const commit = '0123456789abcdef0123456789abcdef01234567';
-const packagePath = 'packages/office-info-tools';
+const packagePath = 'plugins/office-info-tools';
 const repoUrl = 'https://github.com/feiyan07/dsh-plugins';
 
 let manifestPayload = {
@@ -191,7 +191,7 @@ try {
       /包名不匹配/,
     );
     assert.throws(
-      () => validateUpdateManifest({ ...manifestPayload, path: 'packages/other' }, { settings, pluginInfo: info }),
+      () => validateUpdateManifest({ ...manifestPayload, path: 'plugins/other' }, { settings, pluginInfo: info }),
       /path 与当前升级配置不匹配/,
     );
     return `commit=${commit.slice(0, 8)}…`;

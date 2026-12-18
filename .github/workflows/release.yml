@@ -1,9 +1,9 @@
-name: Release
+name: Release plugin
 
 on:
   push:
     tags:
-      - 'v*'
+      - '*-v*'
 
 permissions:
   contents: write
@@ -22,41 +22,83 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Offline tests
+      - name: Resolve plugin and version from tag
+        id: meta
         run: |
-          node --check packages/office-info-tools/index.js
-          node --check packages/office-info-tools/client.js
-          node packages/office-info-tools/test/readonly.test.mjs
-          node packages/office-info-tools/test/client-i18n.test.mjs
-          node packages/office-info-tools/test/update.test.mjs
+          node - <<'NODE' >> "$GITHUB_OUTPUT"
+          const tag = process.env.GITHUB_REF_NAME || '';
+          const match = /^(.+)-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(tag);
+          if (!match) {
+            console.error(`Tag must be <plugin-id>-v<semver>, got: ${tag}`);
+            process.exit(1);
+          }
+          console.log(`plugin=${match[1]}`);
+          console.log(`version=${match[2]}`);
+          NODE
+
+      - name: Validate plugin package
+        env:
+          PLUGIN_ID: ${{ steps.meta.outputs.plugin }}
+          TAG_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          test -f "plugins/${PLUGIN_ID}/package.json"
+          node - <<'NODE'
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync(`plugins/${process.env.PLUGIN_ID}/package.json`, 'utf8'));
+          if (pkg.version !== process.env.TAG_VERSION) {
+            console.error(`package.json version ${pkg.version} does not match tag version ${process.env.TAG_VERSION}`);
+            process.exit(1);
+          }
+          NODE
+
+      - name: Offline tests
+        env:
+          PLUGIN_ID: ${{ steps.meta.outputs.plugin }}
+        run: |
+          node --check "plugins/${PLUGIN_ID}/index.js"
+          if [ -f "plugins/${PLUGIN_ID}/client.js" ]; then node --check "plugins/${PLUGIN_ID}/client.js"; fi
+          for file in "plugins/${PLUGIN_ID}"/test/*.test.mjs; do
+            [ -e "$file" ] || continue
+            node "$file"
+          done
 
       - name: Build release artifacts
-        run: node scripts/release.mjs
+        env:
+          PLUGIN_ID: ${{ steps.meta.outputs.plugin }}
+        run: node scripts/release.mjs --plugin "${PLUGIN_ID}"
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          PLUGIN_ID: ${{ steps.meta.outputs.plugin }}
+          TAG_VERSION: ${{ steps.meta.outputs.version }}
         run: |
+          TITLE=$(node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('plugins/'+process.env.PLUGIN_ID+'/package.json','utf8')); let t=p.name; try { t=JSON.parse(fs.readFileSync('plugins/'+process.env.PLUGIN_ID+'/locale/en.json','utf8')).meta.title || t; } catch {} console.log(t)")
           gh release create "${GITHUB_REF_NAME}" \
-            dist/office-info-tools-*.tar.gz \
-            dist/office-info-tools-*.zip \
-            dist/office-info-tools-*.manifest.json \
-            dist/SHA256SUMS \
-            dist/update.json \
-            --title "Office Info Tools ${GITHUB_REF_NAME}" \
+            "dist/${PLUGIN_ID}/${PLUGIN_ID}-"*.tar.gz \
+            "dist/${PLUGIN_ID}/${PLUGIN_ID}-"*.zip \
+            "dist/${PLUGIN_ID}/${PLUGIN_ID}-"*.manifest.json \
+            "dist/${PLUGIN_ID}/SHA256SUMS" \
+            "dist/${PLUGIN_ID}/update.json" \
+            --title "${TITLE} ${TAG_VERSION}" \
             --generate-notes
 
-      - name: Update plugin index on main
+      - name: Update plugin index and update manifest on main
+        env:
+          PLUGIN_ID: ${{ steps.meta.outputs.plugin }}
+          TAG_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           git checkout -B main origin/main
-          node scripts/update-index.mjs
-          if git diff --quiet -- index.json; then
-            echo "index.json unchanged"
+          mkdir -p updates
+          cp "dist/${PLUGIN_ID}/update.json" "updates/${PLUGIN_ID}.json"
+          node scripts/update-index.mjs --plugin "${PLUGIN_ID}" --version "${TAG_VERSION}"
+          git add index.json "updates/${PLUGIN_ID}.json"
+          if git diff --cached --quiet; then
+            echo "index.json and update manifest unchanged"
             exit 0
           fi
-          git add index.json
-          git commit -m "chore: update plugin index for ${GITHUB_REF_NAME}"
+          git commit -m "chore: release ${PLUGIN_ID} v${TAG_VERSION}"
           git push origin main

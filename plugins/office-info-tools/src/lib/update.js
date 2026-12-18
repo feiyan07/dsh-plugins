@@ -20,8 +20,8 @@ export const PLUGIN_NAME = '@local/office-info-tools';
 
 /** 本插件在仓库中的目录与仓库地址（用于默认在线升级目标）。 */
 export const DEFAULT_REPOSITORY_URL = 'https://github.com/feiyan07/dsh-plugins';
-export const DEFAULT_PACKAGE_PATH = 'packages/office-info-tools';
-export const DEFAULT_MANIFEST_URL = 'https://github.com/feiyan07/dsh-plugins/releases/latest/download/update.json';
+export const DEFAULT_PACKAGE_PATH = 'plugins/office-info-tools';
+export const DEFAULT_MANIFEST_URL = 'https://raw.githubusercontent.com/feiyan07/dsh-plugins/main/updates/office-info-tools.json';
 
 const MANIFEST_TIMEOUT_MS = 15000;
 const MAX_NOTES_LENGTH = 4000;

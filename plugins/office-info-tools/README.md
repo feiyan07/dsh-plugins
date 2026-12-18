@@ -1,20 +1,24 @@
-# 办公看板插件（Office Info Tools）v1.7.0
+# 办公看板插件（Office Info Tools）v1.7.1
 
-DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 与 Redmine 的个人视图（我的 MR / 待办 / 我的 Redmine 问题 / 我关注 / 我报告的问题 / 最近更新），并提供 Redmine 状态与目标版本筛选、自动刷新与新动态提醒；同时向模型注册 Redmine / License / MeterSphere / OpenStack / GitLab 五个**只读**查询工具。v1.7.0 起支持从 GitHub Release 在线检查并升级插件本身。
+DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 与 Redmine 的个人视图（我的 MR / 待办 / 我的 Redmine 问题 / 我关注 / 我报告的问题 / 最近更新），并提供 Redmine 状态与目标版本筛选、自动刷新与新动态提醒；同时向模型注册 Redmine / License / MeterSphere / OpenStack / GitLab 五个**只读**查询工具。v1.7.0 起支持在线检查并升级插件本身；v1.7.1 起仓库改为多插件结构（所有插件位于 `plugins/<plugin-id>/`）。
 
 > **本包不包含任何登录信息。** 包内只有运行代码、站点默认地址、图标与文案；API Key、密码、Token、用户名等一律由使用者在首次打开办公看板时，在「初始化登录信息」界面键入，并保存在本机 DSH 凭据存储中。
 
 ## 仓库与发布
 
+本仓库是 DSH 多插件项目，所有插件位于 `plugins/<plugin-id>/`；本插件是其中之一。
+
+- 本插件目录：`plugins/office-info-tools`
 - 项目仓库：<https://github.com/feiyan07/dsh-plugins>
-- 插件目录：`packages/office-info-tools`
 - 发布页：<https://github.com/feiyan07/dsh-plugins/releases>
 - 插件索引（DSH Discover）：<https://raw.githubusercontent.com/feiyan07/dsh-plugins/main/index.json>
+- 本插件在线升级清单：<https://raw.githubusercontent.com/feiyan07/dsh-plugins/main/updates/office-info-tools.json>
+- 本插件发布 tag：`office-info-tools-vX.Y.Z`（每个插件独立发布、独立更新）
 
 ## 包内容
 
 ```text
-office-info-tools-1.7.0/
+office-info-tools-1.7.1/
 ├── package.json
 ├── index.js              # Host 入口：工具注册 + /office-info/api 路由 + 初始化/凭据存储 + 在线升级
 ├── client.js             # 办公看板侧边栏 UI（含首次初始化与检查更新）
@@ -55,7 +59,7 @@ office-info-tools-1.7.0/
 ```text
 plugin_manager(
   action: "install_bundle",
-  target: "git+https://github.com/feiyan07/dsh-plugins.git#<40位commit>&path:/packages/office-info-tools"
+  target: "git+https://github.com/feiyan07/dsh-plugins.git#<40位commit>&path:/plugins/office-info-tools"
 )
 ```
 
@@ -65,7 +69,7 @@ plugin_manager(
 
 ### 方式三：本地目录/发布包安装（不启用内在线升级）
 
-从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-1.7.0.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
+从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-1.7.1.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
 
 这种方式使用本地 `link:`/`path:` 来源，看板仍可「检查更新」看到新版本信息，但不能在插件内一键替换；需要升级时请重新下载发布包，或改用方式一/二。
 
@@ -108,10 +112,10 @@ plugin_manager(
 
 看板工具栏新增 **检查更新** 按钮（v1.7.0+）。点击后：
 
-1. Host 读取本仓库最新 GitHub Release 的 `update.json`（默认地址：`https://github.com/feiyan07/dsh-plugins/releases/latest/download/update.json`）。
+1. Host 读取本插件在 main 分支的更新清单 `updates/office-info-tools.json`（默认地址：`https://raw.githubusercontent.com/feiyan07/dsh-plugins/main/updates/office-info-tools.json`）。
 2. 界面显示当前版本、最新版本、更新说明与发布页链接；若无更新则提示「已是最新版本」。
 3. 有新版本且当前是 Git 固定 commit 安装时，出现 **立即升级**：
-   - Host 调用 DSH `pluginManager.updateBundle`，目标 spec 固定到新版本的 40 位 commit 与 `packages/office-info-tools` 目录；
+   - Host 调用 DSH `pluginManager.updateBundle`，目标 spec 固定到新版本的 40 位 commit 与 `plugins/office-info-tools` 目录；
    - DSH 会移除旧版本并安装新版本；失败时保留/恢复旧版本，并返回失败原因；
    - 升级成功后看板会重新读取 `/health` 的插件版本确认，然后自动刷新页面。
 4. 若 profile 不支持热更新（HMR），升级结果可能要求重启 DSH；界面会提示。
@@ -128,9 +132,9 @@ plugin_manager(
 ```yaml
 update:
   enabled: true
-  manifestUrl: 'https://github.com/feiyan07/dsh-plugins/releases/latest/download/update.json'
+  manifestUrl: 'https://raw.githubusercontent.com/feiyan07/dsh-plugins/main/updates/office-info-tools.json'
   repositoryUrl: 'https://github.com/feiyan07/dsh-plugins'
-  packagePath: 'packages/office-info-tools'
+  packagePath: 'plugins/office-info-tools'
 ```
 
 也可用环境变量：`OFFICE_UPDATE_MANIFEST_URL`、`OFFICE_UPDATE_REPOSITORY_URL`、`OFFICE_UPDATE_PACKAGE_PATH`；设置 `OFFICE_UPDATE_DISABLED=1` 或在 config 中设 `update.enabled: false` 可关闭在线升级。
@@ -195,7 +199,7 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 
 | 现象 | 处理 |
 |---|---|
-| 打开看板没有出现初始化界面 | 确认加载的是 v1.6.0+（当前 v1.7.0）；确认插件已启用；硬刷新页面（`Ctrl+Shift+R`）；若仍无数据，查看「凭据设置」是否显示已配置 |
+| 打开看板没有出现初始化界面 | 确认加载的是 v1.6.0+（当前 v1.7.1）；确认插件已启用；硬刷新页面（`Ctrl+Shift+R`）；若仍无数据，查看「凭据设置」是否显示已配置 |
 | 提示「当前 profile 未提供 DSH 凭据存储」 | 该 profile 未加载 `credentials` 服务；启用后重试，或用环境变量/config 临时提供凭据 |
 | 工具报「尚未配置登录凭据」 | 在看板「凭据设置」中填写对应平台并保存；或设置对应 `OFFICE_*` 环境变量/插件 config |
 | 修改凭据后仍像旧账号 | 确认点击「保存并开始」且无错误提示；刷新一次看板；初始化记录优先于环境变量/config |
@@ -206,6 +210,7 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 | 升级失败或无法确认新版本 | 查看界面错误详情；确认未同时进行其他 Profile 插件操作；重试「检查更新」；必要时重启 DSH 后在插件页确认版本与来源 |
 | DSH 插件页没有 Discover 标签 | 先在插件页启用实验性的 **Custom plugin indexes**；索引源 URL 见上 |
 | 「已是最新版本」但仍想重装当前版本 | 在插件页移除后重新安装，或 `plugin_manager` 指定同一 commit 重装；本插件不提供降级 |
+| 从 v1.7.0 旧结构升级报错或找不到更新 | v1.7.1 起插件迁至 `plugins/office-info-tools` 并使用独立更新清单；v1.7.0 的旧路径（`packages/office-info-tools`）不能自动跨目录升级。请先移除旧插件，再按本文方式一/二安装 v1.7.1+ |
 | GitLab 只有公开数据 | 检查 Token 是否有效、是否勾选 `read_api`，以及账号是否有对应项目权限 |
 | 多实例 Redmine 没生效 | 检查是否保存了 Redmine 初始化记录（会覆盖 instances）；清除后改用 `config.redmine.instances` 或 `OFFICE_REDMINE_INSTANCES` |
 
@@ -220,6 +225,7 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 
 ## 版本
 
+- v1.7.1：仓库改为多插件结构（`plugins/<plugin-id>/`），每个插件独立 tag/Release/更新清单（`<plugin-id>-v<version>`、`updates/<plugin-id>.json`）；在线升级默认清单改为读取 main 分支更新清单；当前插件目录迁至 `plugins/office-info-tools`。v1.7.0 旧路径安装需手动移除后重装，无法跨目录自动升级。
 - v1.7.0：新增在线升级（看板「检查更新」+ DSH `pluginManager.updateBundle`）；新增插件索引与 GitHub Release 工作流；同时包含 Redmine 问题可点击链接（v1.6.1）与初始登录信息录入（v1.6.0）。
 - v1.6.1：Redmine 问题编号改为可点击链接（新标签页打开问题页），与 MR / 待办链接行为一致；问题工具结果新增 `web_url` 字段。
 - v1.6.0：打包版去除内置登录信息；新增首次初始化向导与 DSH 凭据存储；初始化后即时生效；支持更新/清除凭据。
