@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "name": "@local/office-info-tools",
+  "version": "1.7.1",
+  "tag": "office-info-tools-v1.7.1",
+  "commit": "868e7cb6454c1cd84e3762c693f31c8843f7eca2",
+  "path": "plugins/office-info-tools",
+  "repository": "https://github.com/feiyan07/dsh-plugins",
+  "publishedAt": "2026-12-18T08:03:03.525Z",
+  "notes": "- 仓库改为多插件结构：本插件迁移至 `plugins/office-info-tools/`，共享发布脚本支持 `--plugin <plugin-id>`。\n- 发布改为每个插件独立 tag/Release：`office-info-tools-vX.Y.Z`；在线升级清单迁至 `updates/office-info-tools.json`，不再使用“latest Release 的 update.json”。\n- 插件默认升级清单地址改为 `https://raw.githubusercontent.com/feiyan07/dsh-plugins/main/updates/office-info-tools.json`，默认包目录改为 `plugins/office-info-tools`。\n- `v1.7.0` 旧路径安装（`packages/office-info-tools`）与新的 `plugins/office-info-tools` 路径不同，DSH 无法跨目录自动升级；需移除旧插件后重新安装 v1.7.1+。"
+}

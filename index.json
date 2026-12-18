@@ -21,20 +21,20 @@
       },
       "icon": "icons/office-info-tools.svg",
       "author": "feiyan07",
-      "homepage": "https://github.com/feiyan07/dsh-plugins/tree/main/packages/office-info-tools#readme",
+      "homepage": "https://github.com/feiyan07/dsh-plugins/tree/main/plugins/office-info-tools#readme",
       "repository": {
         "url": "https://github.com/feiyan07/dsh-plugins",
-        "directory": "packages/office-info-tools"
+        "directory": "plugins/office-info-tools"
       },
       "versions": [
         {
-          "version": "1.7.0",
-          "publishTimestamp": 1797576470,
+          "version": "1.7.1",
+          "publishTimestamp": 1797580946,
           "source": {
             "type": "git",
             "url": "https://github.com/feiyan07/dsh-plugins",
-            "commit": "42f71316a1d4aa84f13c2a9392167cd27a1e4a54",
-            "path": "packages/office-info-tools"
+            "commit": "868e7cb6454c1cd84e3762c693f31c8843f7eca2",
+            "path": "plugins/office-info-tools"
           }
         }
       ]
