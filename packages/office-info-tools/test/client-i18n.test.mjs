@@ -1,0 +1,55 @@
+/**
+ * 客户端文案与初始化界面静态检查（离线）：
+ * - ZH/EN 字典键集合一致；
+ * - 代码中所有 t('key') / labelKey 均在字典中存在；
+ * - 初始化表单具备密码输入、autocomplete=new-password、不写 localStorage、调用 setup 接口；
+ * - 看板首次打开先检查 health.setup，required 时显示初始化向导。
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const source = readFileSync(path.join(root, 'client.js'), 'utf8');
+const zhBlock = source.slice(source.indexOf('const ZH = {'), source.indexOf('const EN = {'));
+const enBlock = source.slice(source.indexOf('const EN = {'), source.indexOf('const DICTS'));
+function keysOf(block) {
+  return new Set([...block.matchAll(/^\s{6}([A-Za-z0-9_]+):/gm)].map((match) => match[1]));
+}
+const zh = keysOf(zhBlock);
+const en = keysOf(enBlock);
+assert.ok(zh.size > 100 && en.size > 100, '应能解析到完整字典');
+assert.deepEqual([...zh].sort(), [...en].sort(), 'ZH/EN 字典键应一致');
+
+const used = new Set([...source.matchAll(/\bt\('([A-Za-z0-9_]+)'/g)].map((match) => match[1]));
+for (const match of source.matchAll(/labelKey: '([A-Za-z0-9_]+)'/g)) used.add(match[1]);
+const missingZh = [...used].filter((key) => !zh.has(key)).sort();
+const missingEn = [...used].filter((key) => !en.has(key)).sort();
+assert.deepEqual(missingZh, [], `ZH 缺少：${missingZh.join(', ')}`);
+assert.deepEqual(missingEn, [], `EN 缺少：${missingEn.join(', ')}`);
+
+for (const key of ['setupTitle', 'setupUpdateTitle', 'setupSave', 'setupNoStore', 'setupOpen', 'setupConfiguredExternal']) {
+  assert.ok(zh.has(key) && en.has(key), `应包含初始化文案 ${key}`);
+}
+for (const key of ['updateCheck', 'updateApply', 'updateUpToDate', 'updateAvailable', 'updateFailed', 'updateReasonNotUpdatable']) {
+  assert.ok(zh.has(key) && en.has(key), `应包含在线升级文案 ${key}`);
+}
+assert.match(source, /function SetupWizard\(/, '应存在初始化向导组件');
+assert.match(source, /callHost\('setup'/, '初始化保存应调用 setup 路由');
+assert.match(source, /type: field\.kind === 'secret' \? 'password'/, '密钥字段应使用密码输入框');
+assert.match(source, /autoComplete: field\.kind === 'secret' \? 'new-password'/, '密钥字段应禁用自动填充旧值');
+assert.match(source, /callHost\('health'\)/, '打开看板应先获取初始化状态');
+assert.match(source, /setupStatus\.required === true \|\| setupOpen === true/, '未初始化时应显示初始化向导');
+assert.match(source, /callHost\('update', \{ action: 'check' \}\)/, '检查更新应调用 Host update 路由');
+assert.match(source, /callHost\('update', \{ action: 'apply', version: target \}\)/, '在线升级应调用 Host update 路由并提交目标版本');
+assert.match(source, /function UpdateNotice\(/, '应存在在线升级提示组件');
+assert.ok(source.includes("h(Link, { href: item.web_url || item.url }, '#' + item.id)"), 'Redmine 问题编号应渲染为可点击链接');
+assert.match(source, /function IssueCard\(/, '应存在 Redmine 问题卡片组件');
+const setupCall = source.slice(source.indexOf('function SetupWizard'), source.indexOf('function Panel'));
+assert.ok(!/localStorage|writeStorage|SETTINGS_KEY|SEEN_KEY|EVENTS_KEY/.test(setupCall), '初始化表单不得写浏览器 localStorage');
+assert.ok(!/console\.(log|warn|error)/.test(setupCall), '初始化表单不应打印凭据');
+
+console.log(`  ✔ ZH/EN 字典各 ${zh.size} 项，t() 引用 ${used.size} 项，无缺失`);
+console.log('  ✔ 初始化向导：密码框/new-password/setup 路由/不写 localStorage/不打印日志');
+console.log('\n结果：2 通过，0 失败');

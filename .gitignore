@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test/credentials.local.json
+*.local.json
+.env
+.DS_Store
+coverage/

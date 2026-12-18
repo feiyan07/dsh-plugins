@@ -1,0 +1,31 @@
+# 公司办公网站信息查询工具（Redmine / License / MeterSphere / OpenStack / GitLab）。
+#
+# 强制只读（READ_ONLY）：本插件所有工具均只读，没有任何写操作；策略实现见
+# src/lib/readonly.js，不提供关闭开关。
+#
+# 个人工作台（2026-12-16）：office_gitlab 支持 my_merge_requests / todos（我的 MR、待办未读）；
+# office_redmine 支持 my_issues / my_updates / instances（指派/关注、最近更新、多实例）。
+# Redmine 多实例可在 config.redmine.instances 配置数组（见 README）。
+#
+# 办公看板（2026-12-16，v1.3.0）：client.js 注册右侧栏页签、标题栏/左栏入口、自动刷新开关
+# （1/5/10/15 分钟）与新动态提醒；Host 侧由 /office-info/api/overview 提供只读聚合数据。
+# 所有平台操作仍然强制只读，自动刷新不会发送任何写请求。
+#
+# 在线升级（v1.7.0）：看板「检查更新」读取 GitHub Release 的 update.json，并通过 DSH
+# pluginManager.updateBundle 更新 Git 固定 commit 安装的本插件；本地 link 安装仅能检查。
+# 公司平台只读策略不变。
+#
+# 登录凭据不随包分发，也不写入本 config：首次打开办公看板时由“初始化登录信息”界面录入，
+# 保存在 DSH 凭据存储（ctx.credentials 的 office-info-tools/* grant records）中。
+# 仍支持在 config 或环境变量中提供（优先级：初始化记录 > 环境变量 > config > 内置站点地址）：
+#
+#   config:
+#     redmine: { baseUrl: 'https://redmine.scutech.com/redmine', apiKey: '...' }
+#     license: { baseUrl: 'https://license.scutech.com', apiKey: '...' }
+#     metersphere: { baseUrl: 'https://metersphere.scutech.com', accessKey: '...', secretKey: '...' }
+#     openstack: { authUrl: 'http://openstack.scutech.com:5000/v3', username: '...', password: '...', projectName: '...' }
+#     gitlab: { baseUrl: 'https://gitlab.scutech.com', token: '...' }
+- insert:
+    - id: office-info-tools
+      name: '@local/office-info-tools'
+      config: {}

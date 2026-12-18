@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Offline tests
+        run: |
+          node --check packages/office-info-tools/index.js
+          node --check packages/office-info-tools/client.js
+          node packages/office-info-tools/test/readonly.test.mjs
+          node packages/office-info-tools/test/client-i18n.test.mjs
+          node packages/office-info-tools/test/update.test.mjs
+
+      - name: Build release artifacts
+        run: node scripts/release.mjs
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/office-info-tools-*.tar.gz \
+            dist/office-info-tools-*.zip \
+            dist/office-info-tools-*.manifest.json \
+            dist/SHA256SUMS \
+            dist/update.json \
+            --title "Office Info Tools ${GITHUB_REF_NAME}" \
+            --generate-notes
+
+      - name: Update plugin index on main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          node scripts/update-index.mjs
+          if git diff --quiet -- index.json; then
+            echo "index.json unchanged"
+            exit 0
+          fi
+          git add index.json
+          git commit -m "chore: update plugin index for ${GITHUB_REF_NAME}"
+          git push origin main
