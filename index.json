@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "title": {
+    "en": "feiyan07 DSH plugins",
+    "zh": "feiyan07 的 DSH 插件"
+  },
+  "description": {
+    "en": "DSH plugins maintained by feiyan07. The first plugin is Office Info Tools (Office Inbox workbench).",
+    "zh": "feiyan07 维护的 DeepSeek Harness 插件；当前包含办公看板（Office Info Tools）。"
+  },
+  "plugins": [
+    {
+      "name": "@local/office-info-tools",
+      "title": {
+        "en": "Office Site Info Tools",
+        "zh": "办公网站信息工具"
+      },
+      "description": {
+        "en": "Query live information from the company Redmine, License authorization system, MeterSphere test platform, OpenStack cloud, and GitLab; includes personal work views and an Office Inbox sidebar (my MRs/todos, my Redmine issues/watched/reported/updates, multi-instance, status/target-version filters, auto-refresh and new-activity alerts). Enter sign-in credentials in the first-run setup; they stay in the local DSH credential store and are not shipped with the package. Read-only: no write operations. Supports online plugin updates from GitHub Releases.",
+        "zh": "查询公司 Redmine、License 授权系统、MeterSphere 测试平台、OpenStack 云平台与 GitLab 代码平台的实时信息；含个人工作台与「办公看板」侧边栏（我的 MR/待办未读、我的 Redmine 问题/关注/我报告的问题/更新、多实例管理、状态与目标版本筛选、自动刷新与新动态提醒）。首次使用在初始化界面录入登录凭据，凭据保存在本机 DSH 凭据存储，不随插件包分发。全部只读，不提供任何写操作；支持从 GitHub Release 在线检查并升级插件。"
+      },
+      "icon": "icons/office-info-tools.svg",
+      "author": "feiyan07",
+      "homepage": "https://github.com/feiyan07/dsh-plugins/tree/main/packages/office-info-tools#readme",
+      "repository": {
+        "url": "https://github.com/feiyan07/dsh-plugins",
+        "directory": "packages/office-info-tools"
+      },
+      "versions": [
+        {
+          "version": "1.7.0",
+          "publishTimestamp": 1797576470,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/feiyan07/dsh-plugins",
+            "commit": "42f71316a1d4aa84f13c2a9392167cd27a1e4a54",
+            "path": "packages/office-info-tools"
+          }
+        }
+      ]
+    }
+  ]
+}
