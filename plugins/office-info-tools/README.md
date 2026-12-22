@@ -1,6 +1,6 @@
-# 办公看板插件（Office Info Tools）v1.7.1
+# 办公看板插件（Office Info Tools）v1.8.0
 
-DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 与 Redmine 的个人视图（我的 MR / 待办 / 我的 Redmine 问题 / 我关注 / 我报告的问题 / 最近更新），并提供 Redmine 状态与目标版本筛选、自动刷新与新动态提醒；同时向模型注册 Redmine / License / MeterSphere / OpenStack / GitLab 五个**只读**查询工具。v1.7.0 起支持在线检查并升级插件本身；v1.7.1 起仓库改为多插件结构（所有插件位于 `plugins/<plugin-id>/`）。
+DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 与 Redmine 的个人视图（我的 MR / 待办 / 我的 Redmine 问题 / 我关注 / 我报告的问题 / 最近更新），提供 Redmine 只读「本周工时」、状态与目标版本筛选、自动刷新与新动态提醒；同时向模型注册 Redmine / License / MeterSphere / OpenStack / GitLab 五个**只读**查询工具。v1.7.0 起支持在线检查并升级插件本身；v1.7.1 起仓库改为多插件结构（所有插件位于 `plugins/<plugin-id>/`）；v1.8.0 参考 RedDesk v0.3.19 新增只读本周工时视图（不提供工时编辑/删除）。
 
 > **本包不包含任何登录信息。** 包内只有运行代码、站点默认地址、图标与文案；API Key、密码、Token、用户名等一律由使用者在首次打开办公看板时，在「初始化登录信息」界面键入，并保存在本机 DSH 凭据存储中。
 
@@ -18,7 +18,7 @@ DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 
 ## 包内容
 
 ```text
-office-info-tools-1.7.1/
+office-info-tools-1.8.0/
 ├── package.json
 ├── index.js              # Host 入口：工具注册 + /office-info/api 路由 + 初始化/凭据存储 + 在线升级
 ├── client.js             # 办公看板侧边栏 UI（含首次初始化与检查更新）
@@ -69,7 +69,7 @@ plugin_manager(
 
 ### 方式三：本地目录/发布包安装（不启用内在线升级）
 
-从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-1.7.1.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
+从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-1.8.0.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
 
 这种方式使用本地 `link:`/`path:` 来源，看板仍可「检查更新」看到新版本信息，但不能在插件内一键替换；需要升级时请重新下载发布包，或改用方式一/二。
 
@@ -189,6 +189,7 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 ## 使用
 
 - 右侧栏「办公看板」：GitLab / Redmine 两个页签；Redmine 支持角色（全部 / 指派给我 / 我关注 / 我报告的问题）、状态、目标版本筛选，以及 24 小时 / 7 天更新范围。
+- Redmine 页签顶部「本周工时」（v1.8.0，只读）：默认统计本周一～周日，显示总工时与 7 天概览；点击某天展开当天明细（工时、活动、项目、issue 标题与链接、备注）。工时编辑/删除请到 Redmine 操作，本插件不提供写操作。
 - Redmine 问题编号（如 `#157945`）是可点击链接，点击后在新标签页打开对应 Redmine 问题页；MR、待办卡片同样可点击打开来源页面。
 - 自动刷新：默认关闭，可设 1 / 5 / 10 / 15 分钟；开启后可启用桌面通知（页面打开期间生效）。
 - 在线升级：工具栏「检查更新」→ 有新版本且已从 GitHub 固定 commit 安装时可「立即升级」。
@@ -199,7 +200,7 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 
 | 现象 | 处理 |
 |---|---|
-| 打开看板没有出现初始化界面 | 确认加载的是 v1.6.0+（当前 v1.7.1）；确认插件已启用；硬刷新页面（`Ctrl+Shift+R`）；若仍无数据，查看「凭据设置」是否显示已配置 |
+| 打开看板没有出现初始化界面 | 确认加载的是 v1.6.0+（当前 v1.8.0）；确认插件已启用；硬刷新页面（`Ctrl+Shift+R`）；若仍无数据，查看「凭据设置」是否显示已配置 |
 | 提示「当前 profile 未提供 DSH 凭据存储」 | 该 profile 未加载 `credentials` 服务；启用后重试，或用环境变量/config 临时提供凭据 |
 | 工具报「尚未配置登录凭据」 | 在看板「凭据设置」中填写对应平台并保存；或设置对应 `OFFICE_*` 环境变量/插件 config |
 | 修改凭据后仍像旧账号 | 确认点击「保存并开始」且无错误提示；刷新一次看板；初始化记录优先于环境变量/config |
@@ -211,6 +212,7 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 | DSH 插件页没有 Discover 标签 | 先在插件页启用实验性的 **Custom plugin indexes**；索引源 URL 见上 |
 | 「已是最新版本」但仍想重装当前版本 | 在插件页移除后重新安装，或 `plugin_manager` 指定同一 commit 重装；本插件不提供降级 |
 | 从 v1.7.0 旧结构升级报错或找不到更新 | v1.7.1 起插件迁至 `plugins/office-info-tools` 并使用独立更新清单；v1.7.0 的旧路径（`packages/office-info-tools`）不能自动跨目录升级。请先移除旧插件，再按本文方式一/二安装 v1.7.1+ |
+| 为什么不能像 RedDesk 一样编辑/删除工时 | 本插件对所有公司平台强制只读，因此只提供本周工时的查看与展开；编辑/删除请在 Redmine（或 RedDesk 等写客户端）中操作 |
 | GitLab 只有公开数据 | 检查 Token 是否有效、是否勾选 `read_api`，以及账号是否有对应项目权限 |
 | 多实例 Redmine 没生效 | 检查是否保存了 Redmine 初始化记录（会覆盖 instances）；清除后改用 `config.redmine.instances` 或 `OFFICE_REDMINE_INSTANCES` |
 
@@ -225,6 +227,7 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 
 ## 版本
 
+- v1.8.0：参考 RedDesk v0.3.19 新增只读「本周工时」：本周总工时、7 天概览、按天展开明细、issue 标题与链接、项目/活动/备注；新增 `weekly_time` 只读 action，客户端独立取数不阻塞 overview；工时编辑/删除因强制只读未实现。
 - v1.7.1：仓库改为多插件结构（`plugins/<plugin-id>/`），每个插件独立 tag/Release/更新清单（`<plugin-id>-v<version>`、`updates/<plugin-id>.json`）；在线升级默认清单改为读取 main 分支更新清单；当前插件目录迁至 `plugins/office-info-tools`。v1.7.0 旧路径安装需手动移除后重装，无法跨目录自动升级。
 - v1.7.0：新增在线升级（看板「检查更新」+ DSH `pluginManager.updateBundle`）；新增插件索引与 GitHub Release 工作流；同时包含 Redmine 问题可点击链接（v1.6.1）与初始登录信息录入（v1.6.0）。
 - v1.6.1：Redmine 问题编号改为可点击链接（新标签页打开问题页），与 MR / 待办链接行为一致；问题工具结果新增 `web_url` 字段。

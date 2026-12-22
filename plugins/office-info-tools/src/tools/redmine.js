@@ -22,6 +22,12 @@ const WIKI_TEXT_LIMIT = 8000;
 const MY_LIMIT_MAX = 50;
 /** include_notes 时最多为多少条 issue 拉取讨论。 */
 const MY_NOTES_MAX = 10;
+/** 周工时视图最多统计的天数。 */
+const WEEK_RANGE_MAX_DAYS = 31;
+/** 周工时单实例最多拉取的记录数。 */
+const WEEK_MAX_ENTRIES = 500;
+/** 批量补全工时 issue 标题时每次查询的 issue 数。 */
+const WEEK_ISSUE_BATCH = 50;
 /** 我的问题角色标签：assigned=指派给我、watched=我关注、reported=我报告的问题（author_id=me）。 */
 const MY_ROLE_LABELS = { assigned: '指派给我', watched: '我关注', reported: '我报告的问题' };
 const MY_ROLES = ['assigned', 'watched', 'reported'];
@@ -218,6 +224,94 @@ function pageArgs(args) {
   return { limit, offset };
 }
 
+/** 两位补零。 */
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+/**
+ * 解析 YYYY-MM-DD 日期文本为 UTC 日期对象（仅用于日期运算，不受时区/DST 影响）。
+ * @param {any} value
+ * @param {string} [field]
+ * @returns {{text:string, date:Date}}
+ */
+function parseDateOnly(value, field = '日期') {
+  const text = String(value ?? '').trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (match === null) throw new Error(`[redmine] ${field} 必须是 YYYY-MM-DD 格式（当前 "${text}"）`);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    throw new Error(`[redmine] ${field} 不是有效日期（当前 "${text}"）`);
+  }
+  return { text, date };
+}
+
+/** UTC 日期对象转 YYYY-MM-DD。 */
+function formatDateUtc(date) {
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
+}
+
+/** 以本地“今天”计算本周（周一～周日）日期范围。 */
+function currentWeekRange(now = new Date()) {
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const daysSinceMonday = (today.getUTCDay() + 6) % 7;
+  const fromDate = new Date(today.getTime() - daysSinceMonday * 86_400_000);
+  const toDate = new Date(fromDate.getTime() + 6 * 86_400_000);
+  const dates = [];
+  for (let index = 0; index < 7; index += 1) {
+    dates.push(formatDateUtc(new Date(fromDate.getTime() + index * 86_400_000)));
+  }
+  return { from: formatDateUtc(fromDate), to: formatDateUtc(toDate), dates, defaulted: true };
+}
+
+/**
+ * 解析周工时范围：缺省为本周一～周日；只给 from 或 to 时补齐为 7 天；最多 31 天。
+ * @param {any} args
+ * @returns {{from:string, to:string, dates:string[], defaulted:boolean}}
+ */
+function resolveWeekRange(args) {
+  const rawFrom = args?.from === undefined || args?.from === null || String(args.from).trim() === ''
+    ? null
+    : parseDateOnly(args.from, 'from');
+  const rawTo = args?.to === undefined || args?.to === null || String(args.to).trim() === ''
+    ? null
+    : parseDateOnly(args.to, 'to');
+  if (rawFrom === null && rawTo === null) return currentWeekRange();
+  let fromDate;
+  let toDate;
+  if (rawFrom !== null && rawTo !== null) {
+    fromDate = rawFrom.date;
+    toDate = rawTo.date;
+  } else if (rawFrom !== null) {
+    fromDate = rawFrom.date;
+    toDate = new Date(fromDate.getTime() + 6 * 86_400_000);
+  } else {
+    toDate = rawTo.date;
+    fromDate = new Date(toDate.getTime() - 6 * 86_400_000);
+  }
+  if (fromDate.getTime() > toDate.getTime()) throw new Error('[redmine] from 不能晚于 to');
+  const dayCount = Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1;
+  if (dayCount > WEEK_RANGE_MAX_DAYS) throw new Error(`[redmine] 工时区间最多 ${WEEK_RANGE_MAX_DAYS} 天`);
+  const dates = [];
+  for (let index = 0; index < dayCount; index += 1) {
+    dates.push(formatDateUtc(new Date(fromDate.getTime() + index * 86_400_000)));
+  }
+  return { from: formatDateUtc(fromDate), to: formatDateUtc(toDate), dates, defaulted: false };
+}
+
+/** 日期文本的周几：1=周一 … 7=周日。 */
+function weekdayNumber(dateText) {
+  return ((new Date(`${dateText}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+}
+
+/** 工时保留两位小数，避免浮点误差。 */
+function roundHours(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
 /**
  * 把 Redmine 的 {id, name} 引用对象转成可读文本。
  * @param {any} value
@@ -262,7 +356,7 @@ export function createRedmineTools(config) {
     if (text.toLowerCase() === 'all') {
       if (options.allowAll === true) return instances;
       throw new Error(
-        `[redmine] 该 action 不支持 instance=all；仅 my_issues / my_updates / filter_options 支持聚合全部实例。`
+        `[redmine] 该 action 不支持 instance=all；仅 my_issues / my_updates / filter_options / weekly_time 支持聚合全部实例。`
         + `可用实例：${instances.map((item) => item.name).join(' / ')}`,
       );
     }
@@ -652,6 +746,201 @@ export function createRedmineTools(config) {
       }),
       items,
       total,
+      note: noteParts.length > 0 ? noteParts.join('；') : undefined,
+    });
+  }
+
+  /**
+   * 为一批工时记录补全 issue 标题（按 issue_id 批量查询；失败不影响主数据）。
+   * @param {{name:string, baseUrl:string}} inst
+   * @param {any[]} entries
+   * @param {any} ctx
+   * @returns {Promise<string[]>} 失败的批次说明
+   */
+  async function fillTimeIssueSubjects(inst, entries, ctx) {
+    const ids = [...new Set(entries
+      .map((entry) => entry?.issue_id)
+      .filter((id) => Number.isInteger(id) && id > 0))];
+    if (ids.length === 0) return [];
+    const subjects = new Map();
+    const failures = [];
+    for (let start = 0; start < ids.length; start += WEEK_ISSUE_BATCH) {
+      const chunk = ids.slice(start, start + WEEK_ISSUE_BATCH);
+      try {
+        const data = await getJson(inst, '/issues.json', {
+          signal: ctx?.signal,
+          query: { issue_id: chunk.join(','), status_id: '*', limit: 100 },
+        });
+        for (const issue of data?.issues ?? []) {
+          if (issue?.id !== undefined && typeof issue?.subject === 'string') subjects.set(issue.id, issue.subject);
+        }
+      } catch (error) {
+        failures.push(`[${inst.name}] issue 标题：${truncate(String(error?.message ?? error), 120)}`);
+      }
+    }
+    for (const entry of entries) {
+      const subject = subjects.get(entry?.issue_id);
+      if (subject !== undefined) entry.issue_subject = subject;
+    }
+    return failures;
+  }
+
+  /**
+   * 拉取单个实例指定日期范围内的全部“我的”工时（分页上限用于防止意外大范围查询）。
+   * @param {{name:string, baseUrl:string}} inst
+   * @param {{from:string, to:string}} range
+   * @param {any} ctx
+   * @param {any} args
+   * @returns {Promise<{entries:any[], totalCount:number|undefined, truncated:boolean}>}
+   */
+  async function fetchWeekEntries(inst, range, ctx, args) {
+    const entries = [];
+    let offset = 0;
+    let totalCount;
+    while (offset < WEEK_MAX_ENTRIES) {
+      const data = await getJson(inst, '/time_entries.json', {
+        signal: ctx?.signal,
+        query: {
+          user_id: 'me',
+          project_id: args?.project,
+          spent_on: `><${range.from}|${range.to}`,
+          sort: 'spent_on:asc',
+          limit: MAX_LIMIT,
+          offset,
+        },
+      });
+      const list = Array.isArray(data?.time_entries) ? data.time_entries : [];
+      if (Number.isInteger(data?.total_count)) totalCount = data.total_count;
+      for (const entry of list) {
+        const issueId = entry?.issue?.id;
+        const spentOn = typeof entry?.spent_on === 'string' ? entry.spent_on : '';
+        entries.push({
+          id: entry.id,
+          instance: inst.name,
+          project: entry.project?.name,
+          project_id: entry.project?.id,
+          issue_id: issueId,
+          issue_url: issueId ? `${inst.baseUrl}/issues/${issueId}` : undefined,
+          user: entry.user?.name,
+          activity: entry.activity?.name,
+          hours: Number(entry.hours) || 0,
+          comments: typeof entry.comments === 'string' && entry.comments.trim() !== ''
+            ? truncate(entry.comments, 500)
+            : undefined,
+          spent_on: spentOn,
+          weekday: spentOn === '' ? undefined : weekdayNumber(spentOn),
+          created_on: entry.created_on,
+          updated_on: entry.updated_on,
+        });
+      }
+      offset += list.length;
+      if (list.length === 0) break;
+      if (Number.isInteger(totalCount) && offset >= totalCount) break;
+    }
+    const truncated = Number.isInteger(totalCount)
+      ? entries.length < totalCount
+      : entries.length >= WEEK_MAX_ENTRIES;
+    return { entries, totalCount, truncated };
+  }
+
+  /**
+   * 本周工时（只读聚合）：默认统计本周一～周日，支持 instance=all；返回每天合计与明细。
+   * 数据来自 /time_entries.json 与 /issues.json（批量补全 issue 标题）；不提供编辑/删除。
+   * @param {any} args
+   * @param {any} ctx
+   * @returns {Promise<any>}
+   */
+  async function weeklyTime(args, ctx) {
+    const range = resolveWeekRange(args);
+    const selectedInstances = resolveInstances(args?.instance, { allowAll: true });
+    const results = await mapLimit(selectedInstances, 4, async (inst) => {
+      try {
+        const fetched = await fetchWeekEntries(inst, range, ctx, args);
+        const subjectErrors = await fillTimeIssueSubjects(inst, fetched.entries, ctx);
+        return {
+          inst,
+          entries: fetched.entries,
+          truncated: fetched.truncated,
+          totalCount: fetched.totalCount,
+          subjectErrors,
+        };
+      } catch (error) {
+        return { inst, error: String(error?.message ?? error) };
+      }
+    });
+    const successes = results.filter((item) => item.error === undefined);
+    const failures = results.filter((item) => item.error !== undefined);
+    if (successes.length === 0) {
+      throw new Error(failures[0]?.error ?? '[redmine] 无法读取工时记录');
+    }
+    const allEntries = successes.flatMap((item) => item.entries)
+      .sort((a, b) => (a.spent_on ?? '').localeCompare(b.spent_on ?? '')
+        || (a.id ?? 0) - (b.id ?? 0)
+        || String(a.instance ?? '').localeCompare(String(b.instance ?? '')));
+    const byDate = new Map();
+    for (const entry of allEntries) {
+      if (entry.spent_on === '') continue;
+      if (!byDate.has(entry.spent_on)) byDate.set(entry.spent_on, []);
+      byDate.get(entry.spent_on).push(entry);
+    }
+    const dates = [...new Set([...range.dates, ...byDate.keys()])].sort();
+    const days = dates.map((date) => {
+      const entries = byDate.get(date) ?? [];
+      return {
+        date,
+        weekday: weekdayNumber(date),
+        total_hours: roundHours(entries.reduce((sum, entry) => sum + entry.hours, 0)),
+        count: entries.length,
+      };
+    });
+    const totalHours = roundHours(allEntries.reduce((sum, entry) => sum + entry.hours, 0));
+    const daysWithEntries = days.filter((day) => day.count > 0).length;
+    const instanceNames = successes.map((item) => item.inst.name);
+    const errors = failures.map((item) => `[${item.inst.name}] ${item.error}`);
+    const subjectErrors = successes.flatMap((item) => item.subjectErrors ?? []);
+    const truncated = successes.some((item) => item.truncated === true);
+    const weekLabels = ['一', '二', '三', '四', '五', '六', '日'];
+    const dateLabel = (date) => `${date}（周${weekLabels[weekdayNumber(date) - 1]}）`;
+    const lines = [];
+    if (allEntries.length === 0) lines.push('- 无工时记录');
+    for (const date of [...byDate.keys()].sort()) {
+      const entries = byDate.get(date) ?? [];
+      const dayHours = roundHours(entries.reduce((sum, entry) => sum + entry.hours, 0));
+      lines.push(`- ${dateLabel(date)} 合计 ${dayHours.toFixed(2)} h（${entries.length} 条）`);
+      for (const entry of entries) {
+        const issue = entry.issue_id
+          ? `#${entry.issue_id}${entry.issue_subject ? ` ${truncate(entry.issue_subject, 80)}` : ''}`
+          : '';
+        const instanceText = instanceNames.length > 1 ? ` | 实例=${entry.instance}` : '';
+        lines.push(`  - ${entry.hours}h${instanceText} | 项目=${entry.project ?? '-'}${issue ? ` | ${issue}` : ''} | 活动=${entry.activity ?? '-'}${entry.comments ? ` | 备注=${truncate(entry.comments, 100)}` : ''}`);
+      }
+    }
+    const noteParts = [];
+    if (range.defaulted) noteParts.push('未指定 from/to，按本周（周一至周日）统计');
+    if (args?.project !== undefined && args?.project !== null && String(args.project).trim() !== '') {
+      noteParts.push(`项目过滤=${String(args.project).trim()}`);
+    }
+    if (truncated) noteParts.push(`单实例最多拉取 ${WEEK_MAX_ENTRIES} 条工时，结果可能不完整`);
+    if (errors.length > 0) noteParts.push(`部分实例失败：${errors.join('；')}`);
+    if (subjectErrors.length > 0) noteParts.push(`部分 issue 标题未获取：${subjectErrors.join('；')}`);
+    const summary = allEntries.length === 0
+      ? `工时 ${range.from} ~ ${range.to}：暂无记录`
+      : `工时 ${range.from} ~ ${range.to}：合计 ${totalHours.toFixed(2)} 小时，${allEntries.length} 条，${daysWithEntries} 天有记录`;
+    return result('redmine', 'weekly_time', {
+      summary,
+      lines,
+      items: allEntries,
+      total: allEntries.length,
+      counts: { entries: allEntries.length, days_with_entries: daysWithEntries, instances: successes.length },
+      meta: {
+        range: { from: range.from, to: range.to },
+        total_hours: totalHours,
+        days,
+        instances: instanceNames,
+        errors,
+        subject_errors: subjectErrors,
+        truncated,
+      },
       note: noteParts.length > 0 ? noteParts.join('；') : undefined,
     });
   }
@@ -1092,6 +1381,8 @@ export function createRedmineTools(config) {
     'issue=单个 issue 详情（issue_id 必填，含最近评论 journals）；',
     'wiki=项目 wiki 页面正文（project 必填；wiki_page 省略时返回 wiki 目录；中文标题自动 URL 编码）；',
     'time_entries=工时记录（默认 user_id=me；from/to 为 YYYY-MM-DD，区间含边界；分页）；',
+    'weekly_time=本周工时（只读）：默认统计本周一～周日，可传 from/to（YYYY-MM-DD，最多 31 天）与 instance=all；'
+    + '按天汇总（meta.days）并返回 issue 标题、项目、活动与备注；不提供编辑/删除；',
     'search=全局搜索（query 必填，可用 scope 限定范围）；',
     'my_issues=我的问题：role=all 时同时返回「指派给我 / 我关注（watcher）/ 我报告的问题（author）」三类（role 可选 all/assigned/watched/reported；state 默认 open；'
     + '可按 status_id/fixed_version_id/project/subject/since/from/to 过滤；reported（我报告的问题，author_id=me）默认按 id/created_on/updated_on 倒序；'
@@ -1099,8 +1390,8 @@ export function createRedmineTools(config) {
     'my_updates=最近有更新的我的问题（默认 since=24h、include_notes=true，其余参数同 my_issues；用于「有更新提醒」场景）；',
     'filter_options=筛选选项：返回状态列表与目标版本列表（可传 projects=项目id/identifier 列表；省略时从我的问题 top10 推断项目；instance=all 可聚合）；',
     'instances=列出已配置的 Redmine 实例（不返回 apiKey；probe=true 时逐个探测当前用户与连通性）。',
-    '所有 action 都可用 instance 参数选择实例（省略=默认实例；my_issues/my_updates/filter_options 支持 instance=all）。',
-    '所有查询只读；返回 {platform, action, summary?, counts?, lines?, items?, total?, note?}，lines 为中文紧凑行。',
+    '所有 action 都可用 instance 参数选择实例（省略=默认实例；my_issues/my_updates/filter_options/weekly_time 支持 instance=all）。',
+    '所有查询只读；返回 {platform, action, summary?, counts?, lines?, items?, total?, note?, meta?}，lines 为中文紧凑行。',
   ].join('');
 
   return [officeTool({
@@ -1110,8 +1401,8 @@ export function createRedmineTools(config) {
       action: {
         type: 'string',
         required: true,
-        enum: ['current_user', 'projects', 'issues', 'issue', 'wiki', 'time_entries', 'search', 'my_issues', 'my_updates', 'filter_options', 'instances'],
-        description: '要执行的操作：current_user / projects / issues / issue / wiki / time_entries / search / my_issues / my_updates / filter_options / instances',
+        enum: ['current_user', 'projects', 'issues', 'issue', 'wiki', 'time_entries', 'weekly_time', 'search', 'my_issues', 'my_updates', 'filter_options', 'instances'],
+        description: '要执行的操作：current_user / projects / issues / issue / wiki / time_entries / weekly_time / search / my_issues / my_updates / filter_options / instances',
       },
       issue_id: {
         type: 'integer',
@@ -1119,7 +1410,7 @@ export function createRedmineTools(config) {
       },
       instance: {
         type: 'string',
-        description: 'Redmine 实例名（用 action=instances 查看）；省略=默认实例；my_issues / my_updates / filter_options 可传 "all" 聚合全部实例；其余 action 仅支持单个实例',
+        description: 'Redmine 实例名（用 action=instances 查看）；省略=默认实例；my_issues / my_updates / filter_options / weekly_time 可传 "all" 聚合全部实例；其余 action 仅支持单个实例',
       },
       role: {
         type: 'string',
@@ -1169,8 +1460,8 @@ export function createRedmineTools(config) {
       watcher_id: { type: 'string', description: '关注者过滤，可传 "me" 或用户 id；仅 action=issues' },
       sort: { type: 'string', description: '排序，如 "updated_on:desc"、"spent_on:desc"；默认按更新时间/工时日期倒序' },
       user_id: { type: 'string', description: '工时记录的用户，"me"（默认，API Key 本人）或数字 id；仅 action=time_entries' },
-      from: { type: 'string', description: '开始日期 YYYY-MM-DD（含）；用于 time_entries（spent_on）与 my_issues/my_updates（updated_on）' },
-      to: { type: 'string', description: '结束日期 YYYY-MM-DD（含）；用于 time_entries（spent_on）与 my_issues/my_updates（updated_on）' },
+      from: { type: 'string', description: '开始日期 YYYY-MM-DD（含）；用于 time_entries/weekly_time（spent_on）与 my_issues/my_updates（updated_on）' },
+      to: { type: 'string', description: '结束日期 YYYY-MM-DD（含）；用于 time_entries/weekly_time（spent_on）与 my_issues/my_updates（updated_on）' },
       query: { type: 'string', description: '搜索关键字；action=search 时必填' },
       scope: {
         type: 'string',
@@ -1186,6 +1477,7 @@ export function createRedmineTools(config) {
       issue: withInstance(issue),
       wiki: withInstance(wiki),
       time_entries: withInstance(timeEntries),
+      weekly_time: weeklyTime,
       search: withInstance(search),
       my_issues: myIssues,
       my_updates: myUpdates,

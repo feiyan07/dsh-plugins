@@ -1,8 +1,8 @@
 {
   "meta": {
     "title": "Office Site Info Tools",
-    "description": "Query live information from the company Redmine, License authorization system, MeterSphere test platform, OpenStack cloud, and GitLab; includes personal work views and an Office Inbox sidebar (my MRs/todos, my Redmine issues/watched/reported/updates, multi-instance, status/target-version filters, auto-refresh and new-activity alerts). Enter sign-in credentials in the first-run setup; they stay in the local DSH credential store and are not shipped with the package. Read-only: no write operations. Supports online plugin updates from GitHub Releases."
+    "description": "Query live information from the company Redmine, License authorization system, MeterSphere test platform, OpenStack cloud, and GitLab; includes personal work views and an Office Inbox sidebar (my MRs/todos, my Redmine issues/watched/reported/updates, read-only weekly hours, multi-instance, status/target-version filters, auto-refresh and new-activity alerts). Enter sign-in credentials in the first-run setup; they stay in the local DSH credential store and are not shipped with the package. Read-only: no write operations. Supports online plugin updates from GitHub Releases."
   },
   "panel.title": "Office Inbox",
-  "panel.description": "My GitLab MRs/todos and Redmine issues (read-only)"
+  "panel.description": "My GitLab MRs/todos, Redmine issues and weekly hours (read-only)"
 }

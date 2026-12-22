@@ -15,6 +15,10 @@
 # pluginManager.updateBundle 更新 Git 固定 commit 安装的本插件；本地 link 安装仅能检查。
 # 公司平台只读策略不变。
 #
+# 本周工时（v1.8.0）：office_redmine 新增只读 weekly_time；看板 Redmine 页签展示本周工时
+# 与按天明细，由卡片通过 /office-info/api/redmine 独立取数，不阻塞 overview。
+# 仍强制只读，不提供工时编辑/删除（请在 Redmine 中操作）。
+#
 # 登录凭据不随包分发，也不写入本 config：首次打开办公看板时由“初始化登录信息”界面录入，
 # 保存在 DSH 凭据存储（ctx.credentials 的 office-info-tools/* grant records）中。
 # 仍支持在 config 或环境变量中提供（优先级：初始化记录 > 环境变量 > config > 内置站点地址）：

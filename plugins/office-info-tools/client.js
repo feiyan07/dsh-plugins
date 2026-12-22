@@ -118,6 +118,29 @@ window.__ModuleLoader__.load({
       notesChange: '评论 {prev}→{now}',
       unresolvedChange: '未解决 {prev}→{now}',
       newNotesCount: '新评论 {n}',
+      weekTimeTitle: '本周工时',
+      weekTimeTotal: '合计',
+      weekTimeRange: '统计范围：{from} ~ {to}',
+      weekTimeDaySummary: '{count} 条 · {hours} h',
+      weekTimeEmpty: '本周暂无工时记录',
+      weekTimeNoEntries: '当天没有工时记录',
+      weekTimeError: '工时加载失败',
+      weekTimePartial: '部分工时数据未加载：{detail}',
+      weekTimeReadOnly: '只读：编辑或删除工时请在 Redmine 中操作。',
+      weekTimeReadOnlyBadge: '只读',
+      weekTimeHint: '点击日期查看当日明细',
+      weekTimeTotalPartial: '合计（部分）',
+      weekTimeSubjectPartial: 'issue 标题未加载（工时合计完整）：{detail}',
+      weekTimeRefreshFailed: '工时刷新失败，显示上次数据',
+      weekTimeToday: '今天',
+      weekTimeTruncated: '部分实例工时记录过多，统计可能不完整。',
+      weekdayMon: '周一',
+      weekdayTue: '周二',
+      weekdayWed: '周三',
+      weekdayThu: '周四',
+      weekdayFri: '周五',
+      weekdaySat: '周六',
+      weekdaySun: '周日',
       setupChecking: '正在检查初始化状态…',
       setupTitle: '初始化登录信息',
       setupUpdateTitle: '更新登录信息',
@@ -269,6 +292,29 @@ window.__ModuleLoader__.load({
       notesChange: 'notes {prev}→{now}',
       unresolvedChange: 'unresolved {prev}→{now}',
       newNotesCount: '{n} new notes',
+      weekTimeTitle: 'This week’s hours',
+      weekTimeTotal: 'Total',
+      weekTimeRange: 'Range: {from} ~ {to}',
+      weekTimeDaySummary: '{count} entries · {hours} h',
+      weekTimeEmpty: 'No time entries this week',
+      weekTimeNoEntries: 'No time entries for this day',
+      weekTimeError: 'Could not load time entries',
+      weekTimePartial: 'Some time data did not load: {detail}',
+      weekTimeReadOnly: 'Read-only: edit or delete time entries in Redmine.',
+      weekTimeReadOnlyBadge: 'Read-only',
+      weekTimeHint: 'Select a day to see details',
+      weekTimeTotalPartial: 'Total (partial)',
+      weekTimeSubjectPartial: 'Issue titles did not load (hours are complete): {detail}',
+      weekTimeRefreshFailed: 'Time refresh failed; showing previous data',
+      weekTimeToday: 'Today',
+      weekTimeTruncated: 'Some instances returned too many entries; totals may be incomplete.',
+      weekdayMon: 'Mon',
+      weekdayTue: 'Tue',
+      weekdayWed: 'Wed',
+      weekdayThu: 'Thu',
+      weekdayFri: 'Fri',
+      weekdaySat: 'Sat',
+      weekdaySun: 'Sun',
       setupChecking: 'Checking setup status…',
       setupTitle: 'Initial setup',
       setupUpdateTitle: 'Update sign-in details',
@@ -341,6 +387,19 @@ window.__ModuleLoader__.load({
       const m = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
       if (m) return m[1] + ' ' + m[2];
       return s.slice(0, 16);
+    }
+
+    /** 工时数字紧凑展示：12 → "12"，1.5 → "1.5"，0.25 → "0.25"。 */
+    function formatHours(value) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return '0';
+      return n.toFixed(2).replace(/\.?0+$/, '');
+    }
+
+    /** 本地日期 YYYY-MM-DD，用于标记“今天”（与 Host 的本地周范围保持一致）。 */
+    function localDateString(date = new Date()) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
     }
 
     function routeUrl(path) {
@@ -1039,6 +1098,313 @@ window.__ModuleLoader__.load({
       }, children);
     }
 
+    const WEEKDAY_KEYS = ['weekdayMon', 'weekdayTue', 'weekdayWed', 'weekdayThu', 'weekdayFri', 'weekdaySat', 'weekdaySun'];
+    const WEEK_TIME_DETAILS_ID = 'office-week-time-day-details';
+    let weekTimeCache = null;
+
+    function weekdayLabelOf(t, weekday) {
+      const numeric = Number(weekday);
+      const index = Number.isFinite(numeric) ? Math.max(0, Math.min(6, Math.trunc(numeric) - 1)) : 0;
+      return t(WEEKDAY_KEYS[index] || WEEKDAY_KEYS[0]);
+    }
+
+    /** weekly_time 工具结果 → 看板展示模型。 */
+    function normalizeWeekTime(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const meta = raw.meta && typeof raw.meta === 'object' ? raw.meta : {};
+      return {
+        range: meta.range && typeof meta.range === 'object' ? meta.range : {},
+        total_hours: Number(meta.total_hours) || 0,
+        days: Array.isArray(meta.days) ? meta.days : [],
+        instances: Array.isArray(meta.instances) ? meta.instances : [],
+        errors: Array.isArray(meta.errors) ? meta.errors : [],
+        subjectErrors: Array.isArray(meta.subject_errors) ? meta.subject_errors : [],
+        truncated: meta.truncated === true,
+        items: Array.isArray(raw.items) ? raw.items : [],
+        note: raw.note ?? null,
+      };
+    }
+
+    function WeekTimeEntry({ entry, t, showInstance }) {
+      const comments = entry.comments ? String(entry.comments) : '';
+      const subject = entry.issue_subject ? String(entry.issue_subject) : '';
+      const hasIssue = entry.issue_id !== undefined && entry.issue_id !== null;
+      return h('div', {
+        style: {
+          padding: '7px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)',
+          display: 'flex', flexDirection: 'column', gap: 3,
+        },
+      },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+          h('span', { style: { fontSize: 12, fontWeight: 600 } }, formatHours(entry.hours) + ' h'),
+          entry.activity ? h(Badge, { text: entry.activity }) : null,
+          showInstance && entry.instance ? h(Badge, { text: entry.instance }) : null,
+          entry.project ? h('span', {
+            style: {
+              fontSize: 11, color: 'var(--dsw-alias-label-secondary)',
+              overflowWrap: 'anywhere', minWidth: 0,
+            },
+          }, entry.project) : null,
+        ),
+        hasIssue || subject ? h('div', { style: { fontSize: 12, lineHeight: 1.5, wordBreak: 'break-word' } },
+          hasIssue ? h(Link, { href: entry.issue_url }, '#' + entry.issue_id) : null,
+          subject ? (hasIssue ? ' ' : '') + subject : null,
+        ) : null,
+        comments ? h('div', {
+          style: {
+            fontSize: 11, lineHeight: 1.55, color: 'var(--dsw-alias-label-secondary)',
+            whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+          },
+        }, comments) : null,
+      );
+    }
+
+    function WeekTimeDayButton({ day, t, today, selected, onToggle }) {
+      const [hover, setHover] = useState(false);
+      const count = Number(day.count) || 0;
+      const hours = Number(day.total_hours) || 0;
+      const weekday = weekdayLabelOf(t, day.weekday);
+      const summary = t('weekTimeDaySummary', { count, hours: formatHours(hours) });
+      const ariaLabel = [day.date, weekday, today ? t('weekTimeToday') : null, summary, t('weekTimeHint')]
+        .filter(Boolean).join(' · ');
+      return h('button', {
+        type: 'button',
+        'aria-expanded': selected ? 'true' : 'false',
+        'aria-controls': selected ? WEEK_TIME_DETAILS_ID : undefined,
+        'aria-label': ariaLabel,
+        title: day.date + (today ? ' · ' + t('weekTimeToday') : '') + ' · ' + summary,
+        onClick: () => onToggle(day.date),
+        onMouseEnter: () => setHover(true),
+        onMouseLeave: () => setHover(false),
+        onFocus: () => setHover(true),
+        onBlur: () => setHover(false),
+        style: {
+          border: '1px solid ' + (selected ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l1)'),
+          background: selected || hover || today ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
+          color: selected ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-label-primary)',
+          borderRadius: 8, padding: '5px 2px', cursor: 'pointer',
+          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
+          minWidth: 0,
+        },
+      },
+        h('span', {
+          style: {
+            display: 'inline-flex', alignItems: 'center', gap: 3,
+            fontSize: 11, lineHeight: '15px',
+            color: selected ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-label-secondary)',
+          },
+        },
+          weekday,
+          today ? h('span', {
+            'aria-hidden': true,
+            style: {
+              width: 4, height: 4, borderRadius: '50%', display: 'inline-block',
+              background: 'var(--dsw-alias-brand-primary)',
+            },
+          }) : null,
+        ),
+        h('span', {
+          style: {
+            fontSize: 12, lineHeight: '18px', fontWeight: 600, whiteSpace: 'nowrap',
+            color: count > 0 ? 'inherit' : 'var(--dsw-alias-label-secondary)',
+          },
+        }, count > 0 ? formatHours(hours) + 'h' : '–'),
+      );
+    }
+
+    function WeekTimeSection({ t, weekly, error, busy, onRefresh }) {
+      const [selectedDate, setSelectedDate] = useState(null);
+      const days = Array.isArray(weekly?.days) ? weekly.days : [];
+      const items = Array.isArray(weekly?.items) ? weekly.items : [];
+      const range = weekly?.range ?? {};
+      const total = Number(weekly?.total_hours) || 0;
+      const showInstances = Array.isArray(weekly?.instances) && weekly.instances.length > 1;
+      const instanceErrors = Array.isArray(weekly?.errors) ? weekly.errors : [];
+      const subjectErrors = Array.isArray(weekly?.subjectErrors) ? weekly.subjectErrors : [];
+      const truncated = weekly?.truncated === true;
+      const incomplete = weekly !== null && (instanceErrors.length > 0 || truncated);
+      const byDate = new Map();
+      for (const item of items) {
+        if (!item?.spent_on) continue;
+        if (!byDate.has(item.spent_on)) byDate.set(item.spent_on, []);
+        byDate.get(item.spent_on).push(item);
+      }
+      const selectedEntries = selectedDate ? (byDate.get(selectedDate) ?? []) : [];
+      const selectedDay = selectedDate ? (days.find((day) => day.date === selectedDate) ?? null) : null;
+      const today = localDateString();
+
+      // 周范围切换（例如跨周边界）时收起旧选中日，避免明细与合计错位。
+      useEffect(() => { setSelectedDate(null); }, [range.from]);
+
+      const headerExtra = h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+        weekly ? h(React.Fragment, null,
+          h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
+            incomplete ? t('weekTimeTotalPartial') : t('weekTimeTotal')),
+          h('span', { style: { fontSize: 13, fontWeight: 600 } }, formatHours(total) + ' h'),
+        ) : null,
+        h(SmallButton, { onClick: onRefresh, disabled: busy }, busy ? t('refreshing') : t('refresh')),
+      );
+
+      const statusNodes = [];
+      if (!weekly && busy) {
+        statusNodes.push(h(Line, { key: 'week-loading' }, t('loading')));
+      } else if (!weekly && error) {
+        statusNodes.push(h('div', {
+          key: 'week-error',
+          style: {
+            display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+            fontSize: 11, lineHeight: 1.6, color: 'var(--dsw-alias-state-error-primary)',
+            wordBreak: 'break-word',
+          },
+        },
+          h('span', { title: error }, t('weekTimeError')),
+          h(SmallButton, { onClick: onRefresh }, t('retry')),
+          h('span', {
+            style: {
+              flexBasis: '100%', fontSize: 10, lineHeight: 1.5,
+              color: 'var(--dsw-alias-label-secondary)', wordBreak: 'break-word',
+            },
+          }, String(error).slice(0, 240)),
+        ));
+      } else if (!weekly) {
+        statusNodes.push(h(Line, { key: 'week-empty' }, t('weekTimeEmpty')));
+      }
+      if (weekly && error) {
+        statusNodes.push(h('div', {
+          key: 'week-stale',
+          style: {
+            display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+            fontSize: 11, lineHeight: 1.6, color: 'var(--dsw-alias-state-warn-primary)',
+            wordBreak: 'break-word',
+          },
+        },
+          h('span', { title: error }, t('weekTimeRefreshFailed')),
+          h(SmallButton, { onClick: onRefresh }, t('retry')),
+          h('span', {
+            style: {
+              flexBasis: '100%', fontSize: 10, lineHeight: 1.5,
+              color: 'var(--dsw-alias-label-secondary)', wordBreak: 'break-word',
+            },
+          }, String(error).slice(0, 240)),
+        ));
+      }
+      if (weekly && instanceErrors.length > 0) {
+        statusNodes.push(h('div', {
+          key: 'week-partial',
+          style: {
+            fontSize: 11, lineHeight: 1.6, color: 'var(--dsw-alias-state-warn-primary)',
+            wordBreak: 'break-word',
+          },
+        }, t('weekTimePartial', { detail: instanceErrors.join('；') })));
+      }
+      if (weekly && subjectErrors.length > 0) {
+        statusNodes.push(h('div', {
+          key: 'week-subject-partial',
+          style: {
+            fontSize: 11, lineHeight: 1.6, color: 'var(--dsw-alias-state-warn-primary)',
+            wordBreak: 'break-word',
+          },
+        }, t('weekTimeSubjectPartial', { detail: subjectErrors.join('；') })));
+      }
+      if (weekly && truncated) {
+        statusNodes.push(h('div', {
+          key: 'week-truncated',
+          style: { fontSize: 11, lineHeight: 1.6, color: 'var(--dsw-alias-state-warn-primary)' },
+        }, t('weekTimeTruncated')));
+      }
+
+      const grid = days.length > 0 ? h('div', {
+        style: { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 3 },
+      }, ...days.map((day) => h(WeekTimeDayButton, {
+        key: day.date,
+        day,
+        t,
+        today: day.date === today,
+        selected: selectedDate === day.date,
+        onToggle: (date) => setSelectedDate((prev) => (prev === date ? null : date)),
+      }))) : null;
+
+      const details = selectedDay ? h('div', {
+        id: WEEK_TIME_DETAILS_ID,
+        'aria-live': 'polite',
+        style: {
+          borderTop: '1px solid var(--dsw-alias-border-l1)', paddingTop: 8,
+          display: 'flex', flexDirection: 'column',
+        },
+      },
+        h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', paddingBottom: 2 } },
+          selectedDay.date + ' · ' + weekdayLabelOf(t, selectedDay.weekday) + ' · '
+          + t('weekTimeDaySummary', {
+            count: selectedEntries.length,
+            hours: formatHours(Number(selectedDay.total_hours) || 0),
+          })),
+        selectedEntries.length === 0
+          ? h(Line, null, t('weekTimeNoEntries'))
+          : selectedEntries.map((entry, index) => h(WeekTimeEntry, {
+            key: [entry.instance || '', entry.id ?? 'x', entry.spent_on || '', index].join('-'),
+            entry, t, showInstance: showInstances,
+          })),
+      ) : null;
+
+      return h(Section, {
+        title: h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+          t('weekTimeTitle'),
+          h(Badge, { text: t('weekTimeReadOnlyBadge') })),
+        extra: headerExtra,
+      },
+        weekly ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
+          t('weekTimeRange', { from: range.from || '-', to: range.to || '-' })) : null,
+        weekly ? h('div', {
+          style: {
+            display: 'flex', flexWrap: 'wrap', gap: '2px 10px',
+            fontSize: 11, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)',
+          },
+        },
+          h('span', null, t('weekTimeReadOnly')),
+          h('span', null, t('weekTimeHint')),
+        ) : null,
+        statusNodes.length > 0 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } }, ...statusNodes) : null,
+        weekly ? grid : null,
+        weekly && items.length === 0 && !selectedDay ? h(Line, null, t('weekTimeEmpty')) : null,
+        details,
+      );
+    }
+
+    function WeekTimePanel({ t, tick, instance = 'all' }) {
+      const [state, setState] = useState(() => ({
+        data: weekTimeCache,
+        loading: weekTimeCache === null,
+        error: null,
+      }));
+      const [refreshToken, setRefreshToken] = useState(0);
+
+      useEffect(() => {
+        let cancelled = false;
+        setState((prev) => ({ ...prev, loading: true, error: null }));
+        callHost('redmine', { action: 'weekly_time', instance })
+          .then((raw) => {
+            if (cancelled) return;
+            const data = normalizeWeekTime(raw);
+            weekTimeCache = data;
+            setState({ data, loading: false, error: null });
+          })
+          .catch((error) => {
+            if (cancelled) return;
+            setState((prev) => ({ ...prev, loading: false, error: String(error?.message ?? error) }));
+          });
+        return () => { cancelled = true; };
+      }, [tick, refreshToken, instance]);
+
+      const refresh = () => setRefreshToken((value) => value + 1);
+      return h(WeekTimeSection, {
+        t,
+        weekly: state.data,
+        error: state.error,
+        busy: state.loading,
+        onRefresh: refresh,
+      });
+    }
+
     function MrCard({ item, t }) {
       const status = item.pipeline_status;
       const statusTone = status === 'success' ? 'ok' : status === 'failed' ? 'err' : status === 'running' ? 'warn' : undefined;
@@ -1329,13 +1695,16 @@ window.__ModuleLoader__.load({
 
       if (loading) return h(Line, null, t('loading'));
       if (sectionError) {
-        return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 } },
-          h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, t('error') + ': ' + sectionError),
-          h(SmallButton, { onClick: reload, disabled: busy }, busy ? t('refreshing') : t('retry')));
+        return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8 } },
+          h(WeekTimePanel, { t, tick: store.tick, instance: 'all' }),
+          h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 } },
+            h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, t('error') + ': ' + sectionError),
+            h(SmallButton, { onClick: reload, disabled: busy }, busy ? t('refreshing') : t('retry'))));
       }
 
       const retryFilter = () => { setFilterRetry((n) => n + 1); };
       return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+        h(WeekTimePanel, { t, tick: store.tick, instance: 'all' }),
         filterBar,
         filterFailed
           ? h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 } },
@@ -1667,6 +2036,8 @@ window.__ModuleLoader__.load({
 
       const handleSetupSaved = (result) => {
         const nextStatus = result?.setup ?? { required: false, platforms: {} };
+        // 凭据变化后丢弃本周工时缓存，避免短暂展示旧账号数据；看板重新加载后会重新请求。
+        weekTimeCache = null;
         setSetupStatus(nextStatus);
         setSetupOpen(false);
         setHealthError(null);

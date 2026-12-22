@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.0 (2026-12-22)
+
+参考 RedDesk v0.3.19 的「本周工时」发布内容，同时保持本插件强制只读：
+
+- 新增只读「本周工时」：Redmine 页签顶部显示本周（周一至周日）总工时与 7 天概览；点击某天展开明细（工时、活动、项目、issue 标题与链接、备注），支持刷新、空日/空周、错误与只读提示；数据由卡片独立请求，不阻塞 overview 首屏与 GitLab 数据。
+- 新增 `office_redmine` 只读 action `weekly_time`：默认本周一至周日，可传 `from`/`to`（最多 31 天）与 `instance=all`；分页拉取工时并批量补全 issue 标题与链接；单实例最多 500 条；部分实例失败时保留其余实例数据。
+- `/office-info/api/overview` 不请求工时；本周工时通过 `POST /office-info/api/redmine`（`weekly_time`）独立加载，失败只在卡片内降级，不影响 GitLab 与问题数据。
+- RedDesk v0.3.19 的工时编辑/删除未实现：插件保持强制只读，界面明确提示到 Redmine 中编辑；传输层只读拦截不变。
+- 新增离线测试：`test/weekly-time.test.mjs`（11 项）、`test/weekly-route.test.mjs`（3 项）；其余旧测试通过。
+
 ## 1.7.1 (2026-12-18)
 
 - 仓库改为多插件结构：本插件迁移至 `plugins/office-info-tools/`，共享发布脚本支持 `--plugin <plugin-id>`。

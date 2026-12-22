@@ -6,7 +6,7 @@
 
 | 插件 | 目录 | 说明 |
 |---|---|---|
-| **办公看板 / Office Info Tools** (`@local/office-info-tools`) | [`plugins/office-info-tools`](plugins/office-info-tools) | 办公看板侧边栏 + 五个公司平台只读查询工具；支持首次初始化登录信息、GitHub 在线升级 |
+| **办公看板 / Office Info Tools** (`@local/office-info-tools`) | [`plugins/office-info-tools`](plugins/office-info-tools) | 办公看板侧边栏 + 五个公司平台只读查询工具；含只读「本周工时」、首次初始化登录信息、GitHub 在线升级 |
 
 - 插件说明：[plugins/office-info-tools/README.md](plugins/office-info-tools/README.md)
 - 插件版本记录：[plugins/office-info-tools/CHANGELOG.md](plugins/office-info-tools/CHANGELOG.md)
@@ -46,7 +46,7 @@
 4. 更新本 README 的插件表格，并提交到 `main`。
 5. 按插件版本推送标签 `<plugin-id>-v<version>`，工作流会为该插件创建 Release、更新 `index.json` 与 `updates/<plugin-id>.json`；不同插件互不影响。
 
-当前第一个插件 `office-info-tools` 的发布标签为 `office-info-tools-vX.Y.Z`（例如 `office-info-tools-v1.7.1`）。
+当前第一个插件 `office-info-tools` 的发布标签为 `office-info-tools-vX.Y.Z`（例如 `office-info-tools-v1.8.0`）。
 
 ## 安装与升级
 
@@ -96,6 +96,8 @@ plugin_manager(
    node test/readonly.test.mjs
    node test/client-i18n.test.mjs
    node test/update.test.mjs
+   node test/weekly-time.test.mjs
+   node test/weekly-route.test.mjs
    ```
 
 3. 提交并推送 `main`，创建并推送标签：
@@ -122,6 +124,8 @@ cd plugins/office-info-tools
 node test/readonly.test.mjs       # 只读策略
 node test/client-i18n.test.mjs    # 中英文文案与初始化/更新 UI 静态检查
 node test/update.test.mjs         # 在线升级路由、清单校验、失败回滚/鉴权（本地 mock）
+node test/weekly-time.test.mjs    # 只读本周工时：汇总、分页、多实例、标题补全
+node test/weekly-route.test.mjs    # 周工时独立取数、overview 解耦与失败降级
 ```
 
 平台真实联调测试（Redmine / GitLab / License / MeterSphere / OpenStack）需要维护者本机凭据，放在本地私有环境运行，不进入仓库与发布包；插件本身通过首次初始化界面录入凭据。

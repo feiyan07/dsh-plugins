@@ -35,6 +35,9 @@ for (const key of ['setupTitle', 'setupUpdateTitle', 'setupSave', 'setupNoStore'
 for (const key of ['updateCheck', 'updateApply', 'updateUpToDate', 'updateAvailable', 'updateFailed', 'updateReasonNotUpdatable']) {
   assert.ok(zh.has(key) && en.has(key), `应包含在线升级文案 ${key}`);
 }
+for (const key of ['weekTimeTitle', 'weekTimeRange', 'weekTimeEmpty', 'weekTimeNoEntries', 'weekTimeReadOnly', 'weekTimeReadOnlyBadge', 'weekTimeHint', 'weekTimeError', 'weekTimePartial', 'weekTimeRefreshFailed', 'weekdayMon', 'weekdaySun']) {
+  assert.ok(zh.has(key) && en.has(key), `应包含本周工时文案 ${key}`);
+}
 assert.match(source, /function SetupWizard\(/, '应存在初始化向导组件');
 assert.match(source, /callHost\('setup'/, '初始化保存应调用 setup 路由');
 assert.match(source, /type: field\.kind === 'secret' \? 'password'/, '密钥字段应使用密码输入框');
@@ -44,6 +47,11 @@ assert.match(source, /setupStatus\.required === true \|\| setupOpen === true/, '
 assert.match(source, /callHost\('update', \{ action: 'check' \}\)/, '检查更新应调用 Host update 路由');
 assert.match(source, /callHost\('update', \{ action: 'apply', version: target \}\)/, '在线升级应调用 Host update 路由并提交目标版本');
 assert.match(source, /function UpdateNotice\(/, '应存在在线升级提示组件');
+assert.match(source, /function WeekTimeSection\(/, '应存在只读本周工时组件');
+assert.match(source, /h\(WeekTimePanel, \{ t, tick: store\.tick, instance: 'all' \}\)/, 'Redmine 面板应内嵌本周工时面板');
+assert.match(source, /weekTimeReadOnly/, '本周工时应明确只读限制');
+assert.match(source, /function WeekTimePanel\(/, '应存在独立取数的本周工时面板');
+assert.match(source, /callHost\('redmine', \{ action: 'weekly_time', instance \}\)/, '周工时面板应通过 redmine 路由独立取数');
 assert.ok(source.includes("h(Link, { href: item.web_url || item.url }, '#' + item.id)"), 'Redmine 问题编号应渲染为可点击链接');
 assert.match(source, /function IssueCard\(/, '应存在 Redmine 问题卡片组件');
 const setupCall = source.slice(source.indexOf('function SetupWizard'), source.indexOf('function Panel'));
