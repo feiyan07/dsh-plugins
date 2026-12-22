@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "name": "@local/office-info-tools",
-  "version": "1.7.1",
-  "tag": "office-info-tools-v1.7.1",
-  "commit": "868e7cb6454c1cd84e3762c693f31c8843f7eca2",
+  "version": "1.8.0",
+  "tag": "office-info-tools-v1.8.0",
+  "commit": "675d836f40affdbfe4722e29b54b1d96fc65cb98",
   "path": "plugins/office-info-tools",
   "repository": "https://github.com/feiyan07/dsh-plugins",
-  "publishedAt": "2026-12-18T08:03:03.525Z",
-  "notes": "- 仓库改为多插件结构：本插件迁移至 `plugins/office-info-tools/`，共享发布脚本支持 `--plugin <plugin-id>`。\n- 发布改为每个插件独立 tag/Release：`office-info-tools-vX.Y.Z`；在线升级清单迁至 `updates/office-info-tools.json`，不再使用“latest Release 的 update.json”。\n- 插件默认升级清单地址改为 `https://raw.githubusercontent.com/feiyan07/dsh-plugins/main/updates/office-info-tools.json`，默认包目录改为 `plugins/office-info-tools`。\n- `v1.7.0` 旧路径安装（`packages/office-info-tools`）与新的 `plugins/office-info-tools` 路径不同，DSH 无法跨目录自动升级；需移除旧插件后重新安装 v1.7.1+。"
+  "publishedAt": "2026-12-22T08:08:28.944Z",
+  "notes": "参考 RedDesk v0.3.19 的「本周工时」发布内容，同时保持本插件强制只读：\n\n- 新增只读「本周工时」：Redmine 页签顶部显示本周（周一至周日）总工时与 7 天概览；点击某天展开明细（工时、活动、项目、issue 标题与链接、备注），支持刷新、空日/空周、错误与只读提示；数据由卡片独立请求，不阻塞 overview 首屏与 GitLab 数据。\n- 新增 `office_redmine` 只读 action `weekly_time`：默认本周一至周日，可传 `from`/`to`（最多 31 天）与 `instance=all`；分页拉取工时并批量补全 issue 标题与链接；单实例最多 500 条；部分实例失败时保留其余实例数据。\n- `/office-info/api/overview` 不请求工时；本周工时通过 `POST /office-info/api/redmine`（`weekly_time`）独立加载，失败只在卡片内降级，不影响 GitLab 与问题数据。\n- RedDesk v0.3.19 的工时编辑/删除未实现：插件保持强制只读，界面明确提示到 Redmine 中编辑；传输层只读拦截不变。\n- 新增离线测试：`test/weekly-time.test.mjs`（11 项）、`test/weekly-route.test.mjs`（3 项）；其余旧测试通过。"
 }
