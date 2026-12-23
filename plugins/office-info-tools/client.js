@@ -1796,10 +1796,17 @@ window.__ModuleLoader__.load({
         h(SmallButton, { onClick: submit, disabled: saving || optionsLoading }, saving ? t('saving') : (editing ? t('timeEditSubmit') : t('timeAddSubmit'))),
       );
       const instanceSelect = h('select', {
-        style: writeInputStyle, value: form.instance,
+        style: { ...writeInputStyle, opacity: editing ? 0.65 : 1 }, value: form.instance, disabled: editing,
         onChange: (event) => {
-          setField('instance', event.target.value);
+          const nextInstance = event.target.value;
+          setField('instance', nextInstance);
           setField('activityId', '');
+          if (!editing) {
+            // 跨实例的工单/项目 ID 不通用；切换实例时清空已带入的工单与项目，避免提交错实例的数据。
+            setField('issueText', '');
+            setField('projectId', '');
+            setLookup({ busy: false, error: null, subject: '', project: '' });
+          }
         },
       }, ...(instances.length > 0 ? instances : [{ name: form.instance || 'default', default: true }]).map((item) =>
         h('option', { key: item.name, value: item.name }, item.name + (item.default ? ' (默认)' : ''))));
@@ -2394,7 +2401,7 @@ window.__ModuleLoader__.load({
               h('option', { value: '' }, '—'), ...options.statuses.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))),
           h('div', { style: writeColStyle }, h(Field, { label: t('fieldPriority') },
             h('select', { style: writeInputStyle, value: form.priorityId, onChange: (event) => setField('priorityId', event.target.value) },
-              h('option', { value: '' }, '—'), ...options.priorities.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))),
+              h('option', { value: '' }, '—'), ...priorityList.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))),
           h('div', { style: writeColStyle }, h(Field, { label: t('fieldAssignee') },
             h('select', { style: writeInputStyle, value: form.assignedToId, onChange: (event) => setField('assignedToId', event.target.value) },
               h('option', { value: '' }, t('fieldUnassigned')), ...members.map((item) => h('option', { key: (item.type || 'u') + item.id, value: String(item.id) }, item.name + (item.type === 'group' ? ' (组)' : '')))))),
@@ -2502,6 +2509,7 @@ window.__ModuleLoader__.load({
         if (!instance) { setError(t('noInstance')); return; }
         if (!form.trackerId) { setError(t('writeRequired', { field: t('fieldTracker') })); return; }
         if (!form.statusId) { setError(t('writeRequired', { field: t('fieldStatus') })); return; }
+        if (!form.priorityId) { setError(t('writeRequired', { field: t('fieldPriority') })); return; }
         const parentText = String(form.parentIssueId ?? '').trim().replace(/^#/, '');
         if (parentText !== '' && !/^\d+$/.test(parentText)) { setError(t('writeRequired', { field: t('fieldParent') })); return; }
         const patch = {};
@@ -2595,6 +2603,7 @@ window.__ModuleLoader__.load({
         detail.status_id, detail.status,
       );
       const trackerList = mergeOptions(project?.trackers?.length ? project.trackers : options.trackers, detail.tracker_id, detail.tracker);
+      const priorityList = mergeOptions(options.priorities, detail.priority_id, detail.priority);
       const memberList = mergeOptions(project?.members ?? [], detail.assigned_to_id, detail.assigned_to);
       const categoryList = mergeOptions(project?.categories ?? [], detail.category_id, detail.category);
       const versionList = mergeOptions(project?.versions ?? [], detail.fixed_version_id, detail.fixed_version);
@@ -2816,7 +2825,12 @@ window.__ModuleLoader__.load({
             })))),
           h('div', { style: writeColStyle }, h(Field, { label: t('fieldWikiPage'), required: true },
             h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
-              h('input', { type: 'text', value: pageTitle, style: writeInputStyle, placeholder: t('wikiTitleInputPlaceholder'), onChange: (event) => { setPageTitle(event.target.value); setLoadedKey(null); setVersion(null); setLoadMessage(null); } }),
+              h('input', { type: 'text', value: pageTitle, style: writeInputStyle, placeholder: t('wikiTitleInputPlaceholder'), onChange: (event) => {
+                setPageTitle(event.target.value);
+                // 打开页面后改标题等于换一页；清空旧正文，避免把原页面内容写到一个新标题下。
+                if (loadedForCurrent) setText('');
+                setLoadedKey(null); setVersion(null); setLoadMessage(null); setLoadError(null);
+              } }),
               h(SmallButton, { onClick: loadPage, disabled: loadingPage || optionsLoading }, loadingPage ? t('wikiLoading') : t('wikiLoad'))))),
         ),
         loadMessage ? h('div', { style: { fontSize: 11, lineHeight: 1.5, color: loadedForCurrent ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-secondary)' } }, loadMessage) : null,

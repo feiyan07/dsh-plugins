@@ -1,4 +1,4 @@
-# 办公看板插件（Office Info Tools）v2.0.0
+# 办公看板插件（Office Info Tools）v2.0.1
 
 DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 与 Redmine 的个人视图（我的 MR / 待办 / 我的 Redmine 问题 / 我关注 / 我报告的问题 / 最近更新），并提供 Redmine 本周工时、工单/评论/Wiki/附件/关联/检查清单的受控写操作，以及状态与目标版本筛选、自动刷新与新动态提醒。向模型注册五个工具：`office_redmine` 受控读写，License / MeterSphere / OpenStack / GitLab 仍强制只读。v1.7.0 起支持在线检查并升级插件本身；v1.7.1 起仓库改为多插件结构（所有插件位于 `plugins/<plugin-id>/`）；v1.8.0 参考 RedDesk v0.3.19 新增只读本周工时；v2.0.0 进一步对齐 RedDesk v0.3.19 的写操作能力（本周工时登记/编辑/删除、工单新增/编辑/评论、Wiki、附件、关联与检查清单），同时写策略仅对 Redmine 开放。
 
@@ -18,7 +18,7 @@ DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 
 ## 包内容
 
 ```text
-office-info-tools-2.0.0/
+office-info-tools-2.0.1/
 ├── package.json
 ├── index.js              # Host 入口：工具注册 + /office-info/api 路由 + 初始化/凭据存储 + 在线升级
 ├── client.js             # 办公看板侧边栏 UI（含首次初始化、检查更新与 Redmine 写表单）
@@ -69,7 +69,7 @@ plugin_manager(
 
 ### 方式三：本地目录/发布包安装（不启用内在线升级）
 
-从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-2.0.0.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
+从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-2.0.1.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
 
 这种方式使用本地 `link:`/`path:` 来源，看板仍可「检查更新」看到新版本信息，但不能在插件内一键替换；需要升级时请重新下载发布包，或改用方式一/二。
 
