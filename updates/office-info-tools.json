@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "name": "@local/office-info-tools",
-  "version": "2.0.1",
-  "tag": "office-info-tools-v2.0.1",
-  "commit": "38fba36dc380ae5503990aea4479294dababb931",
+  "version": "2.0.2",
+  "tag": "office-info-tools-v2.0.2",
+  "commit": "48eba8dc865e7963e9c5b19b1b8dcde0730b3237",
   "path": "plugins/office-info-tools",
   "repository": "https://github.com/feiyan07/dsh-plugins",
-  "publishedAt": "2026-12-23T05:59:18.766Z",
-  "notes": "- **修复**：工时编辑时锁定实例，避免把工时记录改到其他 Redmine 实例；新增工时时切换实例会清空已带入的工单/项目与 lookup，防止跨实例 ID 误用。\n- **修复**：工单编辑校验优先级必填，并兼容当前优先级不在全局列表中的情况；Wiki 编辑在已加载页面后更改标题会清空旧正文，避免把旧页面内容写到新标题。\n- **文档**：同步 `cordis.patch.yml` 的 bundle 注释到 Redmine 受控读写策略（v2.0.0 起），修正历史只读说明。"
+  "publishedAt": "2026-12-23T09:38:57.402Z",
+  "notes": "- **交互**：Redmine 问题编号/标题、本周工时中的 issue 链接及 Redmine 新动态通知不再跳转外部，改为打开站内工单详情弹窗；详情展示字段、描述、关联、子任务、附件、自定义字段、检查清单与最近评论，并可直接进入「编辑工单」。\n- **保留**：详情弹窗内保留「在 Redmine 打开」外链；GitLab MR、待办等非 Redmine 外链保持原样。\n- **测试**：客户端静态检查覆盖站内详情弹窗、详情内编辑入口、周工时与通知入口。"
 }

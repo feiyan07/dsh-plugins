@@ -28,6 +28,16 @@
       },
       "versions": [
         {
+          "version": "2.0.2",
+          "publishTimestamp": 1798018624,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/feiyan07/dsh-plugins",
+            "commit": "48eba8dc865e7963e9c5b19b1b8dcde0730b3237",
+            "path": "plugins/office-info-tools"
+          }
+        },
+        {
           "version": "2.0.1",
           "publishTimestamp": 1798004420,
           "source": {
