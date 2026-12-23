@@ -41,10 +41,11 @@ export function params(spec) {
  * @param {(args: any, ctx: any) => Promise<any>} options.execute
  * @param {(args: any) => boolean} [options.isConcurrencySafe]
  * @param {(args: any) => string} [options.callTitle] 调用卡片标题
+ * @param {(args: any) => string} [options.callKind] 调用卡片类型（默认 fetch）
  * @returns {object} ToolDefinition
  */
 export function officeTool(options) {
-  const { name, description, parameters, execute, isConcurrencySafe, callTitle } = options;
+  const { name, description, parameters, execute, isConcurrencySafe, callTitle, callKind } = options;
   return {
     name,
     description,
@@ -61,7 +62,7 @@ export function officeTool(options) {
       const title = typeof callTitle === 'function'
         ? callTitle(args)
         : `${name}: ${args?.action ?? 'query'}`;
-      return { card: 'generic', title, kind: 'fetch', rawInput: args };
+      return { card: 'generic', title, kind: typeof callKind === 'function' ? callKind(args) : 'fetch', rawInput: args };
     },
   };
 }

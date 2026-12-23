@@ -1,6 +1,6 @@
-# 办公看板插件（Office Info Tools）v1.8.0
+# 办公看板插件（Office Info Tools）v2.0.0
 
-DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 与 Redmine 的个人视图（我的 MR / 待办 / 我的 Redmine 问题 / 我关注 / 我报告的问题 / 最近更新），提供 Redmine 只读「本周工时」、状态与目标版本筛选、自动刷新与新动态提醒；同时向模型注册 Redmine / License / MeterSphere / OpenStack / GitLab 五个**只读**查询工具。v1.7.0 起支持在线检查并升级插件本身；v1.7.1 起仓库改为多插件结构（所有插件位于 `plugins/<plugin-id>/`）；v1.8.0 参考 RedDesk v0.3.19 新增只读本周工时视图（不提供工时编辑/删除）。
+DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 与 Redmine 的个人视图（我的 MR / 待办 / 我的 Redmine 问题 / 我关注 / 我报告的问题 / 最近更新），并提供 Redmine 本周工时、工单/评论/Wiki/附件/关联/检查清单的受控写操作，以及状态与目标版本筛选、自动刷新与新动态提醒。向模型注册五个工具：`office_redmine` 受控读写，License / MeterSphere / OpenStack / GitLab 仍强制只读。v1.7.0 起支持在线检查并升级插件本身；v1.7.1 起仓库改为多插件结构（所有插件位于 `plugins/<plugin-id>/`）；v1.8.0 参考 RedDesk v0.3.19 新增只读本周工时；v2.0.0 进一步对齐 RedDesk v0.3.19 的写操作能力（本周工时登记/编辑/删除、工单新增/编辑/评论、Wiki、附件、关联与检查清单），同时写策略仅对 Redmine 开放。
 
 > **本包不包含任何登录信息。** 包内只有运行代码、站点默认地址、图标与文案；API Key、密码、Token、用户名等一律由使用者在首次打开办公看板时，在「初始化登录信息」界面键入，并保存在本机 DSH 凭据存储中。
 
@@ -18,11 +18,11 @@ DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 
 ## 包内容
 
 ```text
-office-info-tools-1.8.0/
+office-info-tools-2.0.0/
 ├── package.json
 ├── index.js              # Host 入口：工具注册 + /office-info/api 路由 + 初始化/凭据存储 + 在线升级
-├── client.js             # 办公看板侧边栏 UI（含首次初始化与检查更新）
-├── src/                  # 五个平台的只读工具、只读策略与升级逻辑
+├── client.js             # 办公看板侧边栏 UI（含首次初始化、检查更新与 Redmine 写表单）
+├── src/                  # Redmine 受控读写、其他平台只读工具、写入策略与升级逻辑
 ├── cordis.patch.yml      # bundle patch（config 为空，不含凭据）
 ├── locale/               # 中英文名称与描述
 ├── icon.svg
@@ -34,7 +34,7 @@ office-info-tools-1.8.0/
 - DSH，profile 已启用 `credentials` 服务（默认 profile 通过 `@deepseek-ai/dsh-credentials-local` 提供；凭据保存在 `<DSH_HOME>/.credentials.yaml`）。
 - 在线升级要求 profile 提供 `pluginManager` 服务（默认 profile 已提供），且插件通过 **GitHub（固定到完整 commit）** 安装。
 - 无需 Node 依赖安装，无构建步骤，无原生模块。
-- 插件内不做任何公司平台的写操作；初始化仅写入本机 DSH 凭据存储；在线升级只通过 DSH 官方 `pluginManager` 更新本插件。
+- 仅 Redmine 开放受控写操作；License / MeterSphere / OpenStack / GitLab 仍保持只读。初始化仅写入本机 DSH 凭据存储；在线升级只通过 DSH 官方 `pluginManager` 更新本插件。写操作使用你配置的 Redmine API Key 自身权限。
 
 ## 安装
 
@@ -69,7 +69,7 @@ plugin_manager(
 
 ### 方式三：本地目录/发布包安装（不启用内在线升级）
 
-从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-1.8.0.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
+从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-2.0.0.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
 
 这种方式使用本地 `link:`/`path:` 来源，看板仍可「检查更新」看到新版本信息，但不能在插件内一键替换；需要升级时请重新下载发布包，或改用方式一/二。
 
@@ -189,18 +189,49 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 ## 使用
 
 - 右侧栏「办公看板」：GitLab / Redmine 两个页签；Redmine 支持角色（全部 / 指派给我 / 我关注 / 我报告的问题）、状态、目标版本筛选，以及 24 小时 / 7 天更新范围。
-- Redmine 页签顶部「本周工时」（v1.8.0，只读）：默认统计本周一～周日，显示总工时与 7 天概览；点击某天展开当天明细（工时、活动、项目、issue 标题与链接、备注）。工时编辑/删除请到 Redmine 操作，本插件不提供写操作。
+- Redmine 页签顶部「本周工时」（v2.0.0 起可写）：默认统计本周一～周日，显示总工时与 7 天概览；点击某天展开当天明细（工时、活动、项目、issue 标题与链接、备注）。支持「登记工时」、单条「编辑」/「删除」（删除需要二次确认）。
+- Redmine 写入口：顶部「写操作」提供「新建工单」「Wiki 编辑」「关联/清单」；问题卡片提供「评论」「编辑」「子任务」。工单、评论、Wiki 表单支持添加附件；工单编辑会携带 `expected_updated_on` 做冲突检测，避免覆盖他人修改。
 - Redmine 问题编号（如 `#157945`）是可点击链接，点击后在新标签页打开对应 Redmine 问题页；MR、待办卡片同样可点击打开来源页面。
 - 自动刷新：默认关闭，可设 1 / 5 / 10 / 15 分钟；开启后可启用桌面通知（页面打开期间生效）。
 - 在线升级：工具栏「检查更新」→ 有新版本且已从 GitHub 固定 commit 安装时可「立即升级」。
-- 工具：`office_redmine`、`office_license`、`office_metersphere`、`office_openstack`、`office_gitlab`；全部强制只读（无写 action，传输层拦截 PUT/PATCH/DELETE 及非白名单 POST）。
-- 初始化接口 `POST /office-info/api/setup` 只写本机 DSH 凭据存储，不向任何公司平台发起写请求；`POST /office-info/api/update` 只读取 Release 元数据并通过 DSH pluginManager 更新本插件。
+- 工具：`office_redmine`（受控读写）、`office_license`、`office_metersphere`、`office_openstack`、`office_gitlab`（四个平台仍强制只读，传输层拦截 PUT/PATCH/DELETE 及非白名单 POST）。
+- 写策略：只有 Redmine 的工单、评论、工时、Wiki、附件、关联与检查清单端点被允许；其他写请求在发出前失败关闭。
+- 初始化接口 `POST /office-info/api/setup` 只写本机 DSH 凭据存储，不向任何公司平台发起写请求；`POST /office-info/api/update` 只读取更新清单并通过 DSH pluginManager 更新本插件；Redmine 写操作只会发生在看板/模型调用对应写 action 时。
+
+## Redmine 写操作（v2.0.0）
+
+本插件仅对 Redmine 开放受控写入，用于对齐 RedDesk v0.3.19 的工作台能力；License / MeterSphere / OpenStack / GitLab 保持强制只读。
+
+### 看板入口
+
+- 顶部「写操作」：**新建工单**、**Wiki 编辑**、**关联/清单**。
+- 问题卡片：**评论**、**编辑**、**子任务**（在工单卡片底部）。
+- 本周工时：**登记工时**；展开某天后，对单条工时记录 **编辑** 或 **删除**；删除需在行内二次确认。
+- 工单、评论与 Wiki 表单支持附件：选择文件后自动上传取得 token，再随保存提交。单文件上传上限 50 MiB（同时受 Redmine 自身附件上限约束）。
+
+### 模型 action（`office_redmine`）
+
+- 辅助读取：`write_options`（项目、跟踪器、状态、优先级、工时活动、项目成员、分类、目标版本与自定义字段元数据）；`issue`（`full=true`）、`wiki`（`full=true`）可读取编辑所需完整内容。
+- 工单：`issue_create`、`issue_update`（支持 `expected_updated_on` 冲突检测、字段清空、`notes`、`private_notes`、`uploads`）、`issue_comment`。
+- 工时：`time_entry_create`、`time_entry_update`、`time_entry_delete`；工时 action 仅操作当前登录用户（`user_id=me`）的记录。
+- Wiki：`wiki_update`（可按 `version` 防止覆盖）；附件：`attachment_upload`（`file_path` 或 `content_base64`，返回 token，随后通过 `uploads` 传给工单/评论/Wiki action）。
+- 关联与清单：`relation_create`、`checklist_toggle`（兼容 Redmine checklist 插件的多个端点，并回读确认）。
+- 所有写入均使用当前配置的 Redmine API Key 权限；权限不足、状态/工作流不允许、校验失败等错误会原样返回给界面或模型。
+
+### 明确不支持
+
+以下操作超出本次 RedDesk 对齐范围，插件不提供：
+
+- 删除工单、评论或附件；删除 Wiki 页面；删除关联。
+- 项目、用户、角色、权限、工作流、自定义字段等管理配置。
+- 代他人登记/修改工时，或修改其他用户的数据（本插件不提供 `user_id` 参数；工时只能以当前 API Key 用户身份登记）。
+- 任何 License / MeterSphere / OpenStack / GitLab 的写操作。
 
 ## 常见问题
 
 | 现象 | 处理 |
 |---|---|
-| 打开看板没有出现初始化界面 | 确认加载的是 v1.6.0+（当前 v1.8.0）；确认插件已启用；硬刷新页面（`Ctrl+Shift+R`）；若仍无数据，查看「凭据设置」是否显示已配置 |
+| 打开看板没有出现初始化界面 | 确认加载的是 v2.0.0（或更高）；确认插件已启用；硬刷新页面（`Ctrl+Shift+R`）；若仍无数据，查看「凭据设置」是否显示已配置 |
 | 提示「当前 profile 未提供 DSH 凭据存储」 | 该 profile 未加载 `credentials` 服务；启用后重试，或用环境变量/config 临时提供凭据 |
 | 工具报「尚未配置登录凭据」 | 在看板「凭据设置」中填写对应平台并保存；或设置对应 `OFFICE_*` 环境变量/插件 config |
 | 修改凭据后仍像旧账号 | 确认点击「保存并开始」且无错误提示；刷新一次看板；初始化记录优先于环境变量/config |
@@ -212,7 +243,11 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 | DSH 插件页没有 Discover 标签 | 先在插件页启用实验性的 **Custom plugin indexes**；索引源 URL 见上 |
 | 「已是最新版本」但仍想重装当前版本 | 在插件页移除后重新安装，或 `plugin_manager` 指定同一 commit 重装；本插件不提供降级 |
 | 从 v1.7.0 旧结构升级报错或找不到更新 | v1.7.1 起插件迁至 `plugins/office-info-tools` 并使用独立更新清单；v1.7.0 的旧路径（`packages/office-info-tools`）不能自动跨目录升级。请先移除旧插件，再按本文方式一/二安装 v1.7.1+ |
-| 为什么不能像 RedDesk 一样编辑/删除工时 | 本插件对所有公司平台强制只读，因此只提供本周工时的查看与展开；编辑/删除请在 Redmine（或 RedDesk 等写客户端）中操作 |
+| 如何编辑/删除本周工时 | 在 Redmine 页签「本周工时」点击某天展开，单条记录右侧有「编辑」「删除」；删除需再次确认。也可直接使用 `time_entry_update` / `time_entry_delete` action，或到 Redmine 页面操作 |
+| 为什么不能删除工单/评论/附件，也不能管理项目/用户 | 本插件仅对齐 RedDesk v0.3.19 的 Redmine 写范围（工单新增/编辑/评论、工时、Wiki、附件、关联、清单）；删除与管理工作不在范围内，请到 Redmine 中操作 |
+| 工单编辑提示冲突或版本过期 | 工单在你打开编辑表单后已被他人更新；请关闭后重新打开编辑并重新应用修改。插件会用 `expected_updated_on` 拒绝覆盖他人修改 |
+| 附件上传失败或提示过大 | 单文件上限 50 MiB；同时受 Redmine 自身附件上限、API Key 权限与网络影响；可缩小文件后重试 |
+| 工时登记/编辑被 Redmine 拒绝 | 检查工时活动是否仍有效、issue 状态是否允许登记、日期与时长是否合法、API Key 是否有对应项目权限；错误会显示在表单中 |
 | GitLab 只有公开数据 | 检查 Token 是否有效、是否勾选 `read_api`，以及账号是否有对应项目权限 |
 | 多实例 Redmine 没生效 | 检查是否保存了 Redmine 初始化记录（会覆盖 instances）；清除后改用 `config.redmine.instances` 或 `OFFICE_REDMINE_INSTANCES` |
 
@@ -221,13 +256,17 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 - 本包不包含任何登录凭据；打包/发布流程会检查默认配置与 config 为空，并扫描疑似凭据模式。
 - 凭据保存在 DSH 凭据存储中；DSH 文档明确说明同一 OS 用户下的 agent 进程可读取该存储，因此它用于避免凭据进入插件包/配置/同步文件，而不是隔离同一用户的进程。
 - 看板与工具接口不会返回密钥；`/health` 只返回各平台是否已配置、站点地址与插件版本。
-- 所有公司平台请求仍受只读策略约束：仅 GET/HEAD/OPTIONS，POST 仅用于 Keystone 换票与 MeterSphere 只读查询白名单。
+- 写入策略：仅 `office_redmine` 暴露受控写 action。传输层只放行声明 `platform='redmine'` 且命中 Redmine 写端点白名单的 POST/PUT/DELETE（工单新建/编辑、评论、关联、工时新增/编辑/删除、附件上传、Wiki 更新、检查清单回退端点）；PATCH、非白名单路径与其他四个平台的写请求都在发出前失败关闭。
+- Redmine 写操作会修改或删除公司 Redmine 数据（工时删除不可撤销；工单编辑受冲突检测保护）。操作权限取决于你配置的 API Key，审计记录以 Redmine 为准；请确认后再提交。
+- 附件上传路由与其它路由使用相同的 connection 鉴权，仅接受 POST，单文件上限 50 MiB；上传内容不写入插件目录。
+- License / MeterSphere / OpenStack / GitLab 的请求仍受只读策略约束：仅 GET/HEAD/OPTIONS，POST 仅用于 Keystone 换票与 MeterSphere 只读查询白名单。
 - 在线升级只从配置的 GitHub 仓库读取 `update.json` 并通过 DSH `pluginManager.updateBundle` 安装同仓库、同目录、固定 commit 的新版本；不会读取或发送公司平台凭据。仓库公开时无需 Token。
 - 如果仓库改为私有，在线升级与 Git 安装还需要 DSH/pnpm 环境具备该仓库的 Git 读取凭据；本插件不存储 GitHub Token。
 
 ## 版本
 
-- v1.8.0：参考 RedDesk v0.3.19 新增只读「本周工时」：本周总工时、7 天概览、按天展开明细、issue 标题与链接、项目/活动/备注；新增 `weekly_time` 只读 action，客户端独立取数不阻塞 overview；工时编辑/删除因强制只读未实现。
+- v2.0.0：对齐 RedDesk v0.3.19 写操作：Redmine 工单新增/编辑/评论、工时登记/编辑/删除、Wiki 编辑、附件上传、关联与检查清单；看板增加写操作工具栏、卡片评论/编辑/子任务、工时登记与行内编辑/删除；写策略仅对 Redmine 白名单端点开放，其他平台保持只读；不支持删除工单/评论/附件及管理配置。
+- v1.8.0：参考 RedDesk v0.3.19 新增只读「本周工时」：本周总工时、7 天概览、按天展开明细、issue 标题与链接、项目/活动/备注；新增 `weekly_time` 只读 action，客户端独立取数不阻塞 overview；工时编辑/删除因强制只读未实现（v2.0.0 已支持）。
 - v1.7.1：仓库改为多插件结构（`plugins/<plugin-id>/`），每个插件独立 tag/Release/更新清单（`<plugin-id>-v<version>`、`updates/<plugin-id>.json`）；在线升级默认清单改为读取 main 分支更新清单；当前插件目录迁至 `plugins/office-info-tools`。v1.7.0 旧路径安装需手动移除后重装，无法跨目录自动升级。
 - v1.7.0：新增在线升级（看板「检查更新」+ DSH `pluginManager.updateBundle`）；新增插件索引与 GitHub Release 工作流；同时包含 Redmine 问题可点击链接（v1.6.1）与初始登录信息录入（v1.6.0）。
 - v1.6.1：Redmine 问题编号改为可点击链接（新标签页打开问题页），与 MR / 待办链接行为一致；问题工具结果新增 `web_url` 字段。

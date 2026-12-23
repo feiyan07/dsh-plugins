@@ -1,12 +1,14 @@
 /**
  * Office workbench — right-sidebar page tab.
  *
- * A read-only personal dashboard for GitLab and Redmine, backed by the Host
- * half's own HTTP route (`POST /office-info/api/<platform>`). It registers one
- * page tab type into DSH's right sidebar, renders its body/title through the
- * keyed sidebar.right.pane.tab seats, and owns all teardown.
+ * A personal dashboard for GitLab and Redmine, backed by the Host half's own
+ * HTTP route (`POST /office-info/api/<platform>`). GitLab stays read-only;
+ * Redmine supports controlled writes (issues, comments, time entries, wiki,
+ * attachments, relations, checklists). It registers one page tab type into
+ * DSH's right sidebar, renders its body/title through the keyed
+ * sidebar.right.pane.tab seats, and owns all teardown.
  *
- * Nothing here writes to any platform. Refresh is explicit (pull model).
+ * Refresh is explicit (pull model).
  */
 window.__ModuleLoader__.load({
   id: '@local/office-info-tools',
@@ -23,7 +25,7 @@ window.__ModuleLoader__.load({
 
     const ZH = {
       tabTitle: '办公看板',
-      guideDesc: '查看我的 GitLab MR/待办与 Redmine 问题更新（只读）',
+      guideDesc: '查看我的 GitLab MR/待办与 Redmine 问题/工时；支持写入 Redmine',
       refresh: '刷新',
       refreshing: '刷新中…',
       refreshAll: '全部刷新',
@@ -83,9 +85,9 @@ window.__ModuleLoader__.load({
       summary: '概览',
       lastRefresh: '上次刷新',
       never: '尚未刷新',
-      hint: '只读看板：数据来自公司 GitLab/Redmine，只拉取不写入。标记待办已读请到 GitLab 页面操作。',
-      hintShort: '只读看板 · 数据来自 GitLab / Redmine',
-      hintLong: '只读看板：数据来自公司 GitLab/Redmine，只拉取不写入。标记待办已读请到 GitLab 页面操作。',
+      hint: '看板：GitLab 仍只读；Redmine 支持工单/评论/工时/Wiki/附件写入。标记待办已读请到 GitLab 页面操作。',
+      hintShort: 'GitLab 只读 · Redmine 可写',
+      hintLong: '看板：GitLab 仍只读；Redmine 支持工单/评论/工时/Wiki/附件写入。标记待办已读请到 GitLab 页面操作。',
       countAssigned: '指派给我',
       countReviewer: '待 Review',
       countAuthor: '我创建',
@@ -126,9 +128,8 @@ window.__ModuleLoader__.load({
       weekTimeNoEntries: '当天没有工时记录',
       weekTimeError: '工时加载失败',
       weekTimePartial: '部分工时数据未加载：{detail}',
-      weekTimeReadOnly: '只读：编辑或删除工时请在 Redmine 中操作。',
-      weekTimeReadOnlyBadge: '只读',
-      weekTimeHint: '点击日期查看当日明细',
+      weekTimeEditableBadge: '可写',
+      weekTimeHint: '点击日期查看当日明细；展开后可登记、编辑或删除',
       weekTimeTotalPartial: '合计（部分）',
       weekTimeSubjectPartial: 'issue 标题未加载（工时合计完整）：{detail}',
       weekTimeRefreshFailed: '工时刷新失败，显示上次数据',
@@ -141,6 +142,144 @@ window.__ModuleLoader__.load({
       weekdayFri: '周五',
       weekdaySat: '周六',
       weekdaySun: '周日',
+      save: '保存',
+      saving: '保存中…',
+      cancel: '取消',
+      close: '关闭',
+      delete: '删除',
+      deleting: '删除中…',
+      edit: '编辑',
+      add: '新增',
+      confirm: '确认',
+      required: '必填',
+      optional: '可选',
+      instance: '实例',
+      writeActions: '写操作',
+      writeNewIssue: '新建工单',
+      writeSubtask: '子任务',
+      writeComment: '评论',
+      writeEdit: '编辑',
+      writeWiki: 'Wiki 编辑',
+      writeMore: '关联/清单',
+      writeHint: '写操作会直接修改 Redmine；删除不可恢复。GitLab / License / MeterSphere / OpenStack 仍为只读。',
+      writeSuccess: '操作成功',
+      writeNoChanges: '没有需要保存的变更',
+      writeRequired: '请填写{field}',
+      writeFailed: '操作失败',
+      writeReadOnlyOther: 'GitLab / License / MeterSphere / OpenStack 仍为只读',
+      fieldProject: '项目',
+      fieldTracker: '跟踪器',
+      fieldCategory: '类别',
+      fieldSubject: '标题',
+      fieldDescription: '描述',
+      fieldStatus: '状态',
+      fieldPriority: '优先级',
+      fieldAssignee: '指派给',
+      fieldUnassigned: '未指派',
+      fieldParent: '父工单',
+      fieldStartDate: '开始日期',
+      fieldDueDate: '截止日期',
+      fieldEstimate: '预估工时',
+      fieldProgress: '完成度（%）',
+      fieldPrivate: '私密工单',
+      fieldNotes: '评论',
+      fieldComments: '备注',
+      fieldPrivateNotes: '私密评论',
+      fieldCustomFields: '自定义字段 JSON',
+      fieldCustomFieldsHint: '例如 {"37":"高"}；留空表示不修改',
+      fieldAttachments: '附件',
+      fieldActivity: '活动',
+      fieldHours: '工时',
+      fieldSpentOn: '日期',
+      fieldWikiProject: '项目',
+      fieldWikiPage: '页面标题',
+      fieldWikiText: '正文',
+      fieldWikiComments: '修改说明',
+      fieldRelationType: '关联类型',
+      fieldTargetIssue: '目标工单号',
+      fieldChecklistItem: '检查项',
+      issueCreateTitle: '新建工单',
+      issueSubtaskTitle: '新建子任务（父工单 #{id}）',
+      issueEditTitle: '编辑工单 #{id}',
+      issueCommentTitle: '评论工单 #{id}',
+      issueCreateSubmit: '创建工单',
+      issueUpdateSubmit: '保存修改',
+      issueCommentSubmit: '发表评论',
+      issueCreateSuccess: '已创建工单 #{id}',
+      issueUpdateSuccess: '已更新工单 #{id}',
+      issueCommentSuccess: '已评论工单 #{id}',
+      issueCommentRequired: '请输入评论内容或添加附件',
+      wikiExistsHint: '页面已存在；请先点击「加载页面」再编辑，以免覆盖。',
+      relationSelf: '不能关联工单自身',
+      issueConflictHint: '工单已被他人更新；请关闭后刷新看板再重试。',
+      issueDescriptionTooLong: '描述超过编辑上限，已禁用描述修改；请到 Redmine 编辑。',
+      issueCustomFieldsInvalid: '自定义字段 JSON 无效',
+      issueParentPlaceholder: '父工单号（可选）',
+      issueLookupPlaceholder: '输入工单号，如 166602',
+      issueLookupBusy: '识别中…',
+      issueLookupDone: '已识别：#{id} {subject}',
+      issueLookupMissing: '未找到工单 #{id}',
+      issueLookupInvalid: '请输入有效的工单号',
+      issueLookup: '识别',
+      timeAddTitle: '登记工时',
+      timeEditTitle: '编辑工时 #{id}',
+      timeAddSubmit: '登记工时',
+      timeEditSubmit: '保存工时',
+      timeAddSuccess: '已登记工时 {hours} h',
+      timeEditSuccess: '已更新工时 {hours} h',
+      timeDeleteSuccess: '已删除工时记录',
+      timeDeleteConfirm: '确认删除这条工时记录？',
+      timeDeleteBusy: '删除中…',
+      timeProjectPlaceholder: '留空则按工单所属项目',
+      timeActivityPlaceholder: '选择活动',
+      timeRequiredIssueOrProject: '请输入工单号或选择项目',
+      timeHoursInvalid: '工时格式应为 1.5 或 1:30，必须大于 0 且不超过 1000',
+      timeDateInvalid: '日期格式应为 YYYY-MM-DD',
+      timeActivitiesLoadFailed: '活动列表加载失败',
+      timeIssue: '关联工单',
+      timeIssueRequired: '请输入工单号',
+      timeIssueLookupBusy: '识别中…',
+      wikiEditTitle: '编辑 Wiki',
+      wikiLoad: '加载页面',
+      wikiLoading: '加载中…',
+      wikiLoaded: '已加载 v{version}',
+      wikiLoadMissing: '未找到页面；填写正文后保存将创建新页面',
+      wikiLoadHint: '填写标题后可点击「加载页面」读取现有内容；未加载时保存将作为新页面创建（若同名页面已存在会阻止覆盖）。',
+      wikiLoadFailed: '加载 Wiki 失败',
+      wikiPageRequired: '请填写项目与页面标题',
+      wikiSaved: '已保存 Wiki',
+      wikiTitleInputPlaceholder: '如 Home 或 自动化测试_Quick_Start',
+      relationCreateTitle: '新增工单关联',
+      relationCreateSubmit: '创建关联',
+      relationCreateSuccess: '已创建关联',
+      relationAndChecklistTitle: '关联与检查清单',
+      relationType_relates: '相关',
+      relationType_duplicates: '重复于',
+      relationType_duplicated: '被重复',
+      relationType_blocks: '阻塞',
+      relationType_blocked: '被阻塞',
+      relationType_precedes: '先于',
+      relationType_follows: '后于',
+      relationType_copied_to: '复制到',
+      relationType_copied_from: '复制自',
+      checklistTitle: '检查清单',
+      checklistLoad: '加载检查项',
+      checklistLoading: '加载中…',
+      checklistEmpty: '该工单没有检查项',
+      checklistLoaded: '已加载 {count} 个检查项',
+      checklistToggleSuccess: '已更新检查项',
+      checklistToggleFailed: '检查项更新失败',
+      moreWriteHint: '选择要执行的写操作',
+      attachmentAdd: '添加附件',
+      attachmentUploading: '上传中…',
+      attachmentRemove: '移除',
+      attachmentTooLarge: '单个附件不能超过 50 MiB',
+      attachmentUploadFailed: '附件上传失败',
+      attachmentUploaded: '已上传 {name}',
+      attachmentRequired: '请等待附件上传完成或移除未就绪附件',
+      modalCloseAria: '关闭',
+      writeClose: '关闭',
+      writeCancel: '取消',
       setupChecking: '正在检查初始化状态…',
       setupTitle: '初始化登录信息',
       setupUpdateTitle: '更新登录信息',
@@ -197,7 +336,7 @@ window.__ModuleLoader__.load({
 
     const EN = {
       tabTitle: 'Office Inbox',
-      guideDesc: 'My GitLab MRs/todos and Redmine issues (read-only)',
+      guideDesc: 'My GitLab MRs/todos and Redmine issues/time; Redmine can be edited',
       refresh: 'Refresh',
       refreshing: 'Refreshing…',
       refreshAll: 'Refresh all',
@@ -257,9 +396,9 @@ window.__ModuleLoader__.load({
       summary: 'Summary',
       lastRefresh: 'Last refresh',
       never: 'Not refreshed yet',
-      hint: 'Read-only dashboard: pulls from company GitLab/Redmine. Mark todos as done in GitLab.',
-      hintShort: 'Read-only · GitLab / Redmine',
-      hintLong: 'Read-only dashboard: pulls from company GitLab/Redmine. Mark todos as done in GitLab.',
+      hint: 'GitLab remains read-only; Redmine supports issue, comment, time, wiki and attachment writes. Mark todos as done in GitLab.',
+      hintShort: 'GitLab read-only · Redmine writable',
+      hintLong: 'GitLab remains read-only; Redmine supports issue, comment, time, wiki and attachment writes. Mark todos as done in GitLab.',
       countAssigned: 'Assigned',
       countReviewer: 'Review',
       countAuthor: 'Authored',
@@ -300,9 +439,8 @@ window.__ModuleLoader__.load({
       weekTimeNoEntries: 'No time entries for this day',
       weekTimeError: 'Could not load time entries',
       weekTimePartial: 'Some time data did not load: {detail}',
-      weekTimeReadOnly: 'Read-only: edit or delete time entries in Redmine.',
-      weekTimeReadOnlyBadge: 'Read-only',
-      weekTimeHint: 'Select a day to see details',
+      weekTimeEditableBadge: 'Writable',
+      weekTimeHint: 'Select a day to see details; add, edit or delete entries',
       weekTimeTotalPartial: 'Total (partial)',
       weekTimeSubjectPartial: 'Issue titles did not load (hours are complete): {detail}',
       weekTimeRefreshFailed: 'Time refresh failed; showing previous data',
@@ -315,6 +453,144 @@ window.__ModuleLoader__.load({
       weekdayFri: 'Fri',
       weekdaySat: 'Sat',
       weekdaySun: 'Sun',
+      save: 'Save',
+      saving: 'Saving…',
+      cancel: 'Cancel',
+      close: 'Close',
+      delete: 'Delete',
+      deleting: 'Deleting…',
+      edit: 'Edit',
+      add: 'Add',
+      confirm: 'Confirm',
+      required: 'Required',
+      optional: 'Optional',
+      instance: 'Instance',
+      writeActions: 'Write actions',
+      writeNewIssue: 'New issue',
+      writeSubtask: 'Subtask',
+      writeComment: 'Comment',
+      writeEdit: 'Edit',
+      writeWiki: 'Edit wiki',
+      writeMore: 'Relations & checklists',
+      writeHint: 'Writes modify Redmine directly; deletions cannot be undone. GitLab / License / MeterSphere / OpenStack remain read-only.',
+      writeSuccess: 'Done',
+      writeNoChanges: 'No changes to save',
+      writeRequired: '{field} is required',
+      writeFailed: 'Operation failed',
+      writeReadOnlyOther: 'GitLab / License / MeterSphere / OpenStack remain read-only',
+      fieldProject: 'Project',
+      fieldTracker: 'Tracker',
+      fieldCategory: 'Category',
+      fieldSubject: 'Subject',
+      fieldDescription: 'Description',
+      fieldStatus: 'Status',
+      fieldPriority: 'Priority',
+      fieldAssignee: 'Assignee',
+      fieldUnassigned: 'Unassigned',
+      fieldParent: 'Parent issue',
+      fieldStartDate: 'Start date',
+      fieldDueDate: 'Due date',
+      fieldEstimate: 'Estimated hours',
+      fieldProgress: 'Progress (%)',
+      fieldPrivate: 'Private issue',
+      fieldNotes: 'Comment',
+      fieldComments: 'Comments',
+      fieldPrivateNotes: 'Private note',
+      fieldCustomFields: 'Custom fields JSON',
+      fieldCustomFieldsHint: 'e.g. {"37":"High"}; leave blank to leave unchanged',
+      fieldAttachments: 'Attachments',
+      fieldActivity: 'Activity',
+      fieldHours: 'Hours',
+      fieldSpentOn: 'Date',
+      fieldWikiProject: 'Project',
+      fieldWikiPage: 'Page title',
+      fieldWikiText: 'Content',
+      fieldWikiComments: 'Change note',
+      fieldRelationType: 'Relation type',
+      fieldTargetIssue: 'Target issue',
+      fieldChecklistItem: 'Checklist item',
+      issueCreateTitle: 'New issue',
+      issueSubtaskTitle: 'New subtask of #{id}',
+      issueEditTitle: 'Edit issue #{id}',
+      issueCommentTitle: 'Comment on issue #{id}',
+      issueCreateSubmit: 'Create issue',
+      issueUpdateSubmit: 'Save changes',
+      issueCommentSubmit: 'Post comment',
+      issueCreateSuccess: 'Created issue #{id}',
+      issueUpdateSuccess: 'Updated issue #{id}',
+      issueCommentSuccess: 'Commented on issue #{id}',
+      issueCommentRequired: 'Enter a comment or attach a file',
+      wikiExistsHint: 'The page exists; click “Load page” before editing to avoid overwriting it.',
+      relationSelf: 'An issue cannot be related to itself',
+      issueConflictHint: 'The issue was changed by someone else. Close, refresh the board, then retry.',
+      issueDescriptionTooLong: 'The description exceeds the edit limit, so editing it is disabled. Edit it in Redmine.',
+      issueCustomFieldsInvalid: 'Invalid custom fields JSON',
+      issueParentPlaceholder: 'Parent issue number (optional)',
+      issueLookupPlaceholder: 'Issue number, e.g. 166602',
+      issueLookupBusy: 'Looking up…',
+      issueLookupDone: 'Found: #{id} {subject}',
+      issueLookupMissing: 'Issue #{id} not found',
+      issueLookupInvalid: 'Enter a valid issue number',
+      issueLookup: 'Look up',
+      timeAddTitle: 'Log time',
+      timeEditTitle: 'Edit time entry #{id}',
+      timeAddSubmit: 'Log time',
+      timeEditSubmit: 'Save time',
+      timeAddSuccess: 'Logged {hours} h',
+      timeEditSuccess: 'Updated time to {hours} h',
+      timeDeleteSuccess: 'Time entry deleted',
+      timeDeleteConfirm: 'Delete this time entry?',
+      timeDeleteBusy: 'Deleting…',
+      timeProjectPlaceholder: 'Blank uses the issue project',
+      timeActivityPlaceholder: 'Select activity',
+      timeRequiredIssueOrProject: 'Enter an issue number or choose a project',
+      timeHoursInvalid: 'Use 1.5 or 1:30; hours must be > 0 and <= 1000',
+      timeDateInvalid: 'Date must be YYYY-MM-DD',
+      timeActivitiesLoadFailed: 'Could not load activities',
+      timeIssue: 'Issue',
+      timeIssueRequired: 'Enter an issue number',
+      timeIssueLookupBusy: 'Looking up…',
+      wikiEditTitle: 'Edit wiki',
+      wikiLoad: 'Load page',
+      wikiLoading: 'Loading…',
+      wikiLoaded: 'Loaded v{version}',
+      wikiLoadMissing: 'Page not found; save to create it',
+      wikiLoadHint: 'Enter a title and click “Load page” to read existing content; saving without loading creates a new page (an existing page with the same title will not be overwritten).',
+      wikiLoadFailed: 'Failed to load wiki',
+      wikiPageRequired: 'Project and page title are required',
+      wikiSaved: 'Wiki saved',
+      wikiTitleInputPlaceholder: 'e.g. Home',
+      relationCreateTitle: 'Add relation',
+      relationCreateSubmit: 'Create relation',
+      relationCreateSuccess: 'Relation created',
+      relationAndChecklistTitle: 'Relations & checklists',
+      relationType_relates: 'Relates to',
+      relationType_duplicates: 'Duplicates',
+      relationType_duplicated: 'Duplicated by',
+      relationType_blocks: 'Blocks',
+      relationType_blocked: 'Blocked by',
+      relationType_precedes: 'Precedes',
+      relationType_follows: 'Follows',
+      relationType_copied_to: 'Copied to',
+      relationType_copied_from: 'Copied from',
+      checklistTitle: 'Checklists',
+      checklistLoad: 'Load checklist',
+      checklistLoading: 'Loading…',
+      checklistEmpty: 'No checklist items',
+      checklistLoaded: 'Loaded {count} items',
+      checklistToggleSuccess: 'Checklist item updated',
+      checklistToggleFailed: 'Failed to update checklist item',
+      moreWriteHint: 'Choose a write action',
+      attachmentAdd: 'Add attachment',
+      attachmentUploading: 'Uploading…',
+      attachmentRemove: 'Remove',
+      attachmentTooLarge: 'Each attachment must be at most 50 MiB',
+      attachmentUploadFailed: 'Attachment upload failed',
+      attachmentUploaded: 'Uploaded {name}',
+      attachmentRequired: 'Wait for uploads to finish or remove incomplete attachments',
+      modalCloseAria: 'Close',
+      writeClose: 'Close',
+      writeCancel: 'Cancel',
       setupChecking: 'Checking setup status…',
       setupTitle: 'Initial setup',
       setupUpdateTitle: 'Update sign-in details',
@@ -428,6 +704,132 @@ window.__ModuleLoader__.load({
         throw new Error(msg);
       }
       return body.value;
+    }
+
+    /**
+     * 解析工时输入（1.5 / 1:30 / 2h / 1.5小时）；返回 { hours } 或 { error }。
+     */
+    function parseHoursClient(raw) {
+      let text = String(raw ?? '').trim().replace(/(小时|h)$/i, '').trim();
+      if (text === '') return { error: true };
+      let hours;
+      if (text.includes(':')) {
+        const parts = text.split(':');
+        if (parts.length !== 2) return { error: true };
+        const h = Number(parts[0].trim());
+        const m = Number(parts[1].trim());
+        if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || m < 0 || m >= 60) return { error: true };
+        hours = h + m / 60;
+      } else {
+        hours = Number(text);
+        if (!Number.isFinite(hours)) return { error: true };
+      }
+      if (hours <= 0 || hours > 1000) return { error: true };
+      return { hours: Math.round(hours * 100) / 100 };
+    }
+
+    const writeInputStyle = {
+      border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 6, padding: '5px 8px',
+      background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)',
+      fontSize: 12, width: '100%', boxSizing: 'border-box', fontFamily: 'inherit',
+    };
+    const writeTextareaStyle = {
+      ...writeInputStyle, minHeight: 92, resize: 'vertical', lineHeight: 1.55,
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    };
+    const writeLabelStyle = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: 'var(--dsw-alias-label-secondary)', minWidth: 0 };
+    const writeRowStyle = { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' };
+    const writeColStyle = { display: 'flex', flexDirection: 'column', gap: 10, flex: '1 1 150px', minWidth: 140 };
+
+    function Field({ label, required, hint, children }) {
+      return h('label', { style: writeLabelStyle },
+        h('span', { style: { fontWeight: 500 } },
+          label,
+          required ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)', marginLeft: 2 } }, '*') : null,
+        ),
+        children,
+        hint ? h('span', { style: { fontSize: 10, lineHeight: 1.4, color: 'var(--dsw-alias-label-secondary)' } }, hint) : null,
+      );
+    }
+
+    function Modal({ t, title, onClose, children, footer, width = 560 }) {
+      useEffect(() => {
+        if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined;
+        const onKey = (event) => {
+          if (event.key === 'Escape') onClose?.();
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+      }, [onClose]);
+      return h('div', {
+        role: 'presentation',
+        onMouseDown: (event) => { if (event.target === event.currentTarget) onClose?.(); },
+        style: {
+          position: 'fixed', inset: 0, zIndex: 2147483000, background: 'rgba(15, 23, 42, 0.46)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14,
+        },
+      },
+        h('div', {
+          role: 'dialog', 'aria-modal': 'true', 'aria-label': title,
+          onMouseDown: (event) => event.stopPropagation(),
+          style: {
+            width: 'min(94vw, ' + width + 'px)', maxHeight: '90vh', overflow: 'auto',
+            background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)',
+            border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 12,
+            boxShadow: '0 18px 50px rgba(15, 23, 42, 0.32)', padding: 14,
+            display: 'flex', flexDirection: 'column', gap: 10,
+          },
+        },
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+            h('div', { style: { fontSize: 14, fontWeight: 600, lineHeight: 1.4 } }, title),
+            h('button', {
+              type: 'button', onClick: onClose, 'aria-label': t('modalCloseAria'),
+              style: {
+                border: '1px solid var(--dsw-alias-border-l1)', background: 'transparent', color: 'var(--dsw-alias-label-secondary)',
+                borderRadius: 8, width: 26, height: 26, cursor: 'pointer', fontSize: 16, lineHeight: '20px', padding: 0,
+              },
+            }, '×'),
+          ),
+          children,
+          footer ? h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', paddingTop: 2 } }, footer) : null,
+        ),
+      );
+    }
+
+    /** 通过 Host 原始上传路由把文件发到 Redmine，返回 {token, filename, content_type}。 */
+    async function uploadRedmineAttachment(instance, file) {
+      const params = new URLSearchParams({ filename: file?.name || 'attachment' });
+      if (instance) params.set('instance', instance);
+      const response = await fetch(routeUrl(API + '/redmine-upload?' + params.toString()), {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream' },
+        body: file,
+      });
+      let body;
+      try { body = await response.json(); } catch { throw new Error('HTTP ' + response.status); }
+      if (!response.ok || !body || body.ok !== true) {
+        throw new Error(body?.error?.message || body?.message || ('HTTP ' + response.status));
+      }
+      const upload = body.value?.meta?.upload ?? body.value?.items?.[0];
+      if (!upload?.token) throw new Error('服务器未返回上传 token');
+      return upload;
+    }
+
+    let redmineInstancesCache = { at: 0, data: null };
+    async function loadRedmineInstances() {
+      if (redmineInstancesCache.data && Date.now() - redmineInstancesCache.at < 5 * 60 * 1000) return redmineInstancesCache.data;
+      const result = await callHost('redmine', { action: 'instances' });
+      const items = (Array.isArray(result?.items) ? result.items : []).filter((item) => item.configured !== false);
+      redmineInstancesCache = { at: Date.now(), data: items };
+      return items;
+    }
+
+    /** 加载某实例的全局写选项（项目/活动等）；用于工时与关联表单。 */
+    async function loadWriteOptions(instance, projectId) {
+      const args = { action: 'write_options' };
+      if (instance) args.instance = instance;
+      if (projectId !== undefined && projectId !== null && String(projectId) !== '') args.project_id = String(projectId);
+      return callHost('redmine', args);
     }
 
     const SETTINGS_KEY = 'qhhnki-hwdl-cbedjrvpr.m15.settings';
@@ -1125,26 +1527,51 @@ window.__ModuleLoader__.load({
       };
     }
 
-    function WeekTimeEntry({ entry, t, showInstance }) {
+    function WeekTimeEntry({ entry, t, showInstance, onEdit, onDelete }) {
+      const [confirming, setConfirming] = useState(false);
+      const [deleting, setDeleting] = useState(false);
+      const [deleteError, setDeleteError] = useState(null);
       const comments = entry.comments ? String(entry.comments) : '';
       const subject = entry.issue_subject ? String(entry.issue_subject) : '';
       const hasIssue = entry.issue_id !== undefined && entry.issue_id !== null;
+      const doDelete = async () => {
+        if (deleting) return;
+        setDeleting(true);
+        setDeleteError(null);
+        try {
+          await onDelete?.(entry);
+        } catch (error) {
+          setDeleting(false);
+          setConfirming(false);
+          setDeleteError(String(error?.message ?? error));
+        }
+      };
       return h('div', {
         style: {
           padding: '7px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)',
           display: 'flex', flexDirection: 'column', gap: 3,
         },
       },
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
-          h('span', { style: { fontSize: 12, fontWeight: 600 } }, formatHours(entry.hours) + ' h'),
-          entry.activity ? h(Badge, { text: entry.activity }) : null,
-          showInstance && entry.instance ? h(Badge, { text: entry.instance }) : null,
-          entry.project ? h('span', {
-            style: {
-              fontSize: 11, color: 'var(--dsw-alias-label-secondary)',
-              overflowWrap: 'anywhere', minWidth: 0,
-            },
-          }, entry.project) : null,
+        h('div', { style: { display: 'flex', alignItems: 'flex-start', gap: 6, flexWrap: 'wrap' } },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 auto', minWidth: 0 } },
+            h('span', { style: { fontSize: 12, fontWeight: 600 } }, formatHours(entry.hours) + ' h'),
+            entry.activity ? h(Badge, { text: entry.activity }) : null,
+            showInstance && entry.instance ? h(Badge, { text: entry.instance }) : null,
+            entry.project ? h('span', {
+              style: {
+                fontSize: 11, color: 'var(--dsw-alias-label-secondary)',
+                overflowWrap: 'anywhere', minWidth: 0,
+              },
+            }, entry.project) : null,
+          ),
+          h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', flex: 'none' } },
+            h(SmallButton, { onClick: () => onEdit?.(entry), disabled: deleting || confirming, title: t('edit') }, t('edit')),
+            h(SmallButton, {
+              onClick: () => { setConfirming(true); setDeleteError(null); },
+              disabled: deleting || confirming,
+              title: t('delete'),
+            }, t('delete')),
+          ),
         ),
         hasIssue || subject ? h('div', { style: { fontSize: 12, lineHeight: 1.5, wordBreak: 'break-word' } },
           hasIssue ? h(Link, { href: entry.issue_url }, '#' + entry.issue_id) : null,
@@ -1156,6 +1583,19 @@ window.__ModuleLoader__.load({
             whiteSpace: 'pre-wrap', wordBreak: 'break-word',
           },
         }, comments) : null,
+        confirming ? h('div', {
+          style: {
+            display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap',
+            fontSize: 11, color: 'var(--dsw-alias-state-error-primary)', paddingTop: 2,
+          },
+        },
+          h('span', null, t('timeDeleteConfirm')),
+          h(SmallButton, { onClick: doDelete, disabled: deleting }, deleting ? t('timeDeleteBusy') : t('confirm')),
+          h(SmallButton, { onClick: () => setConfirming(false), disabled: deleting }, t('cancel')),
+        ) : null,
+        deleteError ? h('div', {
+          style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' },
+        }, deleteError) : null,
       );
     }
 
@@ -1212,7 +1652,224 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function WeekTimeSection({ t, weekly, error, busy, onRefresh }) {
+    function TimeEntryEditor({ t, entry, onClose, onSaved }) {
+      const editing = Boolean(entry);
+      const [instances, setInstances] = useState([]);
+      const [instancesError, setInstancesError] = useState(null);
+      const [options, setOptions] = useState({ activities: [], projects: [] });
+      const [optionsLoading, setOptionsLoading] = useState(true);
+      const [optionsError, setOptionsError] = useState(null);
+      const [form, setForm] = useState(() => ({
+        instance: entry?.instance || '',
+        issueText: entry?.issue_id ? String(entry.issue_id) : '',
+        issueSubject: entry?.issue_subject || '',
+        projectId: entry?.project_id !== undefined && entry?.project_id !== null ? String(entry.project_id) : '',
+        hours: editing ? formatHours(entry.hours) : '',
+        spentOn: entry?.spent_on || localDateString(),
+        activityId: entry?.activity_id !== undefined && entry?.activity_id !== null ? String(entry.activity_id) : '',
+        comments: entry?.comments || '',
+      }));
+      const [lookup, setLookup] = useState({
+        busy: false, error: null, subject: entry?.issue_subject || '', project: entry?.project || '',
+      });
+      const [error, setError] = useState(null);
+      const [saving, setSaving] = useState(false);
+      const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
+
+      useEffect(() => {
+        let cancelled = false;
+        loadRedmineInstances().then((items) => {
+          if (cancelled) return;
+          setInstances(items);
+          setForm((prev) => {
+            if (prev.instance || items.length === 0) return prev;
+            const preferred = items.find((item) => item.default) || items[0];
+            return { ...prev, instance: preferred.name };
+          });
+        }).catch((loadError) => {
+          if (!cancelled) setInstancesError(String(loadError?.message ?? loadError));
+        });
+        return () => { cancelled = true; };
+      }, []);
+
+      useEffect(() => {
+        if (!form.instance) return undefined;
+        let cancelled = false;
+        setOptionsLoading(true);
+        setOptionsError(null);
+        loadWriteOptions(form.instance).then((result) => {
+          if (cancelled) return;
+          const meta = result?.meta ?? {};
+          const activities = Array.isArray(meta.activities) ? meta.activities : [];
+          const projects = Array.isArray(meta.projects) ? meta.projects : [];
+          setOptions({ activities, projects });
+          setForm((prev) => ({
+            ...prev,
+            activityId: prev.activityId || (activities[0] ? String(activities[0].id) : ''),
+          }));
+          setOptionsLoading(false);
+        }).catch((loadError) => {
+          if (cancelled) return;
+          setOptionsError(String(loadError?.message ?? loadError));
+          setOptionsLoading(false);
+        });
+        return () => { cancelled = true; };
+      }, [form.instance]);
+
+      const lookupIssue = async () => {
+        const text = form.issueText.trim().replace(/^#/, '');
+        if (text === '') {
+          setLookup({ busy: false, error: null, subject: '', project: '' });
+          return;
+        }
+        if (!/^\d+$/.test(text)) {
+          setLookup({ busy: false, error: t('issueLookupInvalid'), subject: '', project: '' });
+          return;
+        }
+        setLookup((prev) => ({ ...prev, busy: true, error: null }));
+        try {
+          const result = await callHost('redmine', { action: 'issue', issue_id: Number(text), instance: form.instance });
+          const item = result?.items?.[0];
+          if (!item) throw new Error(t('issueLookupMissing', { id: text }));
+          setForm((prev) => ({
+            ...prev,
+            issueText: text,
+            projectId: item.project_id !== undefined && item.project_id !== null ? String(item.project_id) : prev.projectId,
+          }));
+          setLookup({ busy: false, error: null, subject: item.subject || '', project: item.project || '' });
+        } catch (lookupError) {
+          const message = String(lookupError?.message ?? lookupError);
+          setLookup({
+            busy: false,
+            error: /HTTP 404|未找到/.test(message) ? t('issueLookupMissing', { id: text }) : message,
+            subject: '', project: '',
+          });
+        }
+      };
+
+      const submit = async () => {
+        if (saving) return;
+        setError(null);
+        if (!form.instance) { setError(t('noInstance')); return; }
+        const issueText = form.issueText.trim().replace(/^#/, '');
+        let issueId;
+        if (issueText !== '') {
+          if (!/^\d+$/.test(issueText)) { setError(t('issueLookupInvalid')); return; }
+          if (lookup.error) { setError(lookup.error); return; }
+          issueId = Number(issueText);
+        } else if (!form.projectId) {
+          setError(t('timeRequiredIssueOrProject')); return;
+        }
+        const parsed = parseHoursClient(form.hours);
+        if (parsed.error) { setError(t('timeHoursInvalid')); return; }
+        if (!form.activityId) { setError(t('fieldActivity') + ' ' + t('required')); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(form.spentOn)) { setError(t('timeDateInvalid')); return; }
+        const args = {
+          action: editing ? 'time_entry_update' : 'time_entry_create',
+          instance: form.instance,
+          hours: form.hours,
+          activity_id: Number(form.activityId),
+          spent_on: form.spentOn,
+          comments: form.comments,
+        };
+        if (editing) args.time_entry_id = entry.id;
+        if (issueId !== undefined) {
+          args.issue_id = issueId;
+        } else {
+          args.project_id = Number(form.projectId);
+          if (editing) args.issue_id = 0;
+        }
+        setSaving(true);
+        try {
+          const result = await callHost('redmine', args);
+          onSaved?.(result, editing ? 'edit' : 'add');
+        } catch (saveError) {
+          setError(String(saveError?.message ?? saveError));
+          setSaving(false);
+        }
+      };
+
+      const issueLocked = form.issueText.trim() !== '';
+      const title = editing ? t('timeEditTitle', { id: entry.id }) : t('timeAddTitle');
+      const footer = h(React.Fragment, null,
+        h(SmallButton, { onClick: onClose, disabled: saving }, t('cancel')),
+        h(SmallButton, { onClick: submit, disabled: saving || optionsLoading }, saving ? t('saving') : (editing ? t('timeEditSubmit') : t('timeAddSubmit'))),
+      );
+      const instanceSelect = h('select', {
+        style: writeInputStyle, value: form.instance,
+        onChange: (event) => {
+          setField('instance', event.target.value);
+          setField('activityId', '');
+        },
+      }, ...(instances.length > 0 ? instances : [{ name: form.instance || 'default', default: true }]).map((item) =>
+        h('option', { key: item.name, value: item.name }, item.name + (item.default ? ' (默认)' : ''))));
+      return h(Modal, { t, title, onClose: saving ? () => {} : onClose, footer },
+        instancesError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)' } }, instancesError) : null,
+        error ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } }, error) : null,
+        h('div', { style: writeRowStyle },
+          (instances.length > 1 || !form.instance) ? h('div', { style: writeColStyle },
+            h(Field, { label: t('instance'), required: true }, instanceSelect)) : null,
+          h('div', { style: writeColStyle },
+            h(Field, { label: t('fieldHours'), required: true, hint: '1.5 / 1:30 / 2h' },
+              h('input', {
+                type: 'text', value: form.hours, placeholder: '1.5 或 1:30', style: writeInputStyle,
+                onChange: (event) => setField('hours', event.target.value),
+              }))),
+          h('div', { style: writeColStyle },
+            h(Field, { label: t('fieldSpentOn'), required: true },
+              h('input', {
+                type: 'date', value: form.spentOn, style: writeInputStyle,
+                onChange: (event) => setField('spentOn', event.target.value),
+              }))),
+        ),
+        h('div', { style: writeRowStyle },
+          h('div', { style: writeColStyle },
+            h(Field, { label: t('fieldActivity'), required: true },
+              optionsLoading
+                ? h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, t('loading'))
+                : (options.activities.length > 0
+                  ? h('select', {
+                    style: writeInputStyle, value: form.activityId,
+                    onChange: (event) => setField('activityId', event.target.value),
+                  }, h('option', { value: '' }, t('timeActivityPlaceholder')),
+                  ...options.activities.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name)))
+                  : h('input', {
+                    type: 'number', value: form.activityId, placeholder: 'activity id', style: writeInputStyle,
+                    onChange: (event) => setField('activityId', event.target.value),
+                  })))),
+          h('div', { style: writeColStyle },
+            h(Field, { label: t('project'), required: !issueLocked, hint: issueLocked ? t('timeProjectPlaceholder') : undefined },
+              h('select', {
+                style: { ...writeInputStyle, opacity: issueLocked ? 0.6 : 1 }, value: form.projectId, disabled: issueLocked,
+                onChange: (event) => setField('projectId', event.target.value),
+              }, h('option', { value: '' }, '—'),
+              ...options.projects.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name + ' (' + item.id + ')'))))),
+        ),
+        h('div', { style: writeLabelStyle },
+          h('span', { style: { fontWeight: 500 } }, t('timeIssue')),
+          h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+            h('input', {
+              type: 'text', value: form.issueText, placeholder: t('issueLookupPlaceholder'), style: writeInputStyle,
+              onChange: (event) => { setField('issueText', event.target.value); setLookup({ busy: false, error: null, subject: '', project: '' }); },
+              onBlur: () => { if (form.issueText.trim() !== '' && !lookup.subject && !lookup.busy && !lookup.error) lookupIssue(); },
+            }),
+            h(SmallButton, { onClick: lookupIssue, disabled: lookup.busy }, lookup.busy ? t('issueLookupBusy') : t('issueLookup')),
+          ),
+          h('span', { style: { fontSize: 10, lineHeight: 1.4, color: 'var(--dsw-alias-label-secondary)' } },
+            lookup.error ? lookup.error : (lookup.subject ? t('issueLookupDone', { id: form.issueText.replace(/^#/, ''), subject: lookup.subject }) : t('timeProjectPlaceholder'))),
+        ),
+        h(Field, { label: t('fieldComments') },
+          h('textarea', {
+            value: form.comments, style: writeTextareaStyle, rows: 3,
+            onChange: (event) => setField('comments', event.target.value),
+          })),
+        optionsError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } },
+          t('timeActivitiesLoadFailed') + '：' + optionsError) : null,
+        h('div', { style: { fontSize: 10, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, t('writeHint')),
+      );
+    }
+
+    function WeekTimeSection({ t, weekly, error, busy, onRefresh, onAdd, onEdit, onDelete }) {
       const [selectedDate, setSelectedDate] = useState(null);
       const days = Array.isArray(weekly?.days) ? weekly.days : [];
       const items = Array.isArray(weekly?.items) ? weekly.items : [];
@@ -1242,6 +1899,7 @@ window.__ModuleLoader__.load({
             incomplete ? t('weekTimeTotalPartial') : t('weekTimeTotal')),
           h('span', { style: { fontSize: 13, fontWeight: 600 } }, formatHours(total) + ' h'),
         ) : null,
+        h(SmallButton, { onClick: onAdd, disabled: !weekly }, t('timeAddTitle')),
         h(SmallButton, { onClick: onRefresh, disabled: busy }, busy ? t('refreshing') : t('refresh')),
       );
 
@@ -1342,14 +2000,14 @@ window.__ModuleLoader__.load({
           ? h(Line, null, t('weekTimeNoEntries'))
           : selectedEntries.map((entry, index) => h(WeekTimeEntry, {
             key: [entry.instance || '', entry.id ?? 'x', entry.spent_on || '', index].join('-'),
-            entry, t, showInstance: showInstances,
+            entry, t, showInstance: showInstances, onEdit, onDelete,
           })),
       ) : null;
 
       return h(Section, {
         title: h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
           t('weekTimeTitle'),
-          h(Badge, { text: t('weekTimeReadOnlyBadge') })),
+          h(Badge, { text: t('weekTimeEditableBadge') })),
         extra: headerExtra,
       },
         weekly ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
@@ -1359,10 +2017,7 @@ window.__ModuleLoader__.load({
             display: 'flex', flexWrap: 'wrap', gap: '2px 10px',
             fontSize: 11, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)',
           },
-        },
-          h('span', null, t('weekTimeReadOnly')),
-          h('span', null, t('weekTimeHint')),
-        ) : null,
+        }, h('span', null, t('weekTimeHint'))) : null,
         statusNodes.length > 0 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } }, ...statusNodes) : null,
         weekly ? grid : null,
         weekly && items.length === 0 && !selectedDay ? h(Line, null, t('weekTimeEmpty')) : null,
@@ -1370,13 +2025,14 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function WeekTimePanel({ t, tick, instance = 'all' }) {
+    function WeekTimePanel({ t, tick, instance = 'all', onNotice }) {
       const [state, setState] = useState(() => ({
         data: weekTimeCache,
         loading: weekTimeCache === null,
         error: null,
       }));
       const [refreshToken, setRefreshToken] = useState(0);
+      const [editor, setEditor] = useState(null);
 
       useEffect(() => {
         let cancelled = false;
@@ -1396,13 +2052,922 @@ window.__ModuleLoader__.load({
       }, [tick, refreshToken, instance]);
 
       const refresh = () => setRefreshToken((value) => value + 1);
-      return h(WeekTimeSection, {
-        t,
-        weekly: state.data,
-        error: state.error,
-        busy: state.loading,
-        onRefresh: refresh,
+
+      const deleteEntry = async (entry) => {
+        await callHost('redmine', { action: 'time_entry_delete', instance: entry.instance, time_entry_id: entry.id });
+        refresh();
+        onNotice?.(t('timeDeleteSuccess'));
+      };
+
+      const handleSaved = (result, mode) => {
+        setEditor(null);
+        refresh();
+        const hours = result?.items?.[0]?.hours;
+        onNotice?.(mode === 'edit'
+          ? t('timeEditSuccess', { hours: formatHours(hours) })
+          : t('timeAddSuccess', { hours: formatHours(hours) }));
+      };
+
+      return h(React.Fragment, null,
+        h(WeekTimeSection, {
+          t,
+          weekly: state.data,
+          error: state.error,
+          busy: state.loading,
+          onRefresh: refresh,
+          onAdd: () => setEditor({ entry: null }),
+          onEdit: (entry) => setEditor({ entry }),
+          onDelete: deleteEntry,
+        }),
+        editor ? h(TimeEntryEditor, {
+          key: editor.entry ? 'edit-' + editor.entry.id : 'add',
+          t,
+          entry: editor.entry,
+          onClose: () => setEditor(null),
+          onSaved: handleSaved,
+        }) : null,
+      );
+    }
+
+    function useRedmineInstances(initialInstance) {
+      const [instances, setInstances] = useState([]);
+      const [instance, setInstance] = useState(initialInstance || '');
+      const [error, setError] = useState(null);
+      useEffect(() => {
+        let cancelled = false;
+        loadRedmineInstances().then((items) => {
+          if (cancelled) return;
+          setInstances(items);
+          setInstance((prev) => prev || (items.find((item) => item.default) || items[0])?.name || '');
+        }).catch((loadError) => {
+          if (!cancelled) setError(String(loadError?.message ?? loadError));
+        });
+        return () => { cancelled = true; };
+      }, []);
+      return { instances, instance, setInstance, error };
+    }
+
+    function useIssueOptions(instance, projectId) {
+      const [options, setOptions] = useState({ projects: [], trackers: [], statuses: [], priorities: [], activities: [] });
+      const [project, setProject] = useState(null);
+      const [loading, setLoading] = useState(Boolean(instance));
+      const [error, setError] = useState(null);
+      useEffect(() => {
+        if (!instance) {
+          setLoading(false);
+          return undefined;
+        }
+        let cancelled = false;
+        setLoading(true);
+        setError(null);
+        loadWriteOptions(instance, projectId).then((result) => {
+          if (cancelled) return;
+          const meta = result?.meta ?? {};
+          setOptions({
+            projects: Array.isArray(meta.projects) ? meta.projects : [],
+            trackers: Array.isArray(meta.trackers) ? meta.trackers : [],
+            statuses: Array.isArray(meta.statuses) ? meta.statuses : [],
+            priorities: Array.isArray(meta.priorities) ? meta.priorities : [],
+            activities: Array.isArray(meta.activities) ? meta.activities : [],
+          });
+          setProject(meta.project ?? null);
+          setLoading(false);
+        }).catch((loadError) => {
+          if (!cancelled) {
+            setError(String(loadError?.message ?? loadError));
+            setLoading(false);
+          }
+        });
+        return () => { cancelled = true; };
+      }, [instance, projectId]);
+      return { options, project, loading, error };
+    }
+
+    function AttachmentPicker({ t, instance, uploads, onChange, disabled }) {
+      const [uploading, setUploading] = useState(false);
+      const [error, setError] = useState(null);
+      const list = Array.isArray(uploads) ? uploads : [];
+      const handleFiles = async (event) => {
+        const files = Array.from(event.target.files || []);
+        event.target.value = '';
+        if (files.length === 0) return;
+        if (!instance) { setError(t('noInstance')); return; }
+        setError(null);
+        setUploading(true);
+        const next = [...list];
+        try {
+          for (const file of files) {
+            if (file.size > 50 * 1024 * 1024) throw new Error(t('attachmentTooLarge'));
+            const uploaded = await uploadRedmineAttachment(instance, file);
+            next.push(uploaded);
+            onChange([...next]);
+          }
+        } catch (uploadError) {
+          setError(t('attachmentUploadFailed') + '：' + String(uploadError?.message ?? uploadError));
+        } finally {
+          setUploading(false);
+        }
+      };
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 } },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+          h('label', {
+            style: {
+              display: 'inline-flex', alignItems: 'center', padding: '3px 9px',
+              border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 7,
+              cursor: disabled || uploading ? 'default' : 'pointer', opacity: disabled || uploading ? 0.6 : 1,
+              color: 'var(--dsw-alias-label-primary)', fontSize: 11,
+            },
+          },
+            t('attachmentAdd'),
+            h('input', {
+              type: 'file', multiple: true, style: { display: 'none' },
+              disabled: disabled || uploading, onChange: handleFiles,
+            }),
+          ),
+          uploading ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, t('attachmentUploading')) : null,
+        ),
+        error ? h('div', { style: { color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } }, error) : null,
+        list.length > 0 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+          ...list.map((item, index) => h('div', {
+            key: (item.token || '') + '-' + index,
+            style: { display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'space-between', color: 'var(--dsw-alias-label-secondary)' },
+          },
+            h('span', { style: { overflowWrap: 'anywhere' } }, item.filename || 'attachment'),
+            h('button', {
+              type: 'button', disabled: uploading,
+              onClick: () => onChange(list.filter((_, i) => i !== index)),
+              style: { border: 'none', background: 'transparent', color: 'var(--dsw-alias-state-error-primary)', cursor: 'pointer', fontSize: 11, padding: 0 },
+            }, t('attachmentRemove')),
+          ))) : null,
+        !instance ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, t('noInstance')) : null,
+      );
+    }
+
+    function uploadsForTool(uploads) {
+      return (Array.isArray(uploads) ? uploads : []).map((item) => ({
+        token: item.token,
+        filename: item.filename,
+        ...(item.content_type ? { content_type: item.content_type } : {}),
+      })).filter((item) => item.token && item.filename);
+    }
+
+    function customFieldsToText(fields) {
+      const out = {};
+      for (const field of Array.isArray(fields) ? fields : []) {
+        if (field && field.id !== undefined) out[String(field.id)] = field.value;
+      }
+      return Object.keys(out).length > 0 ? JSON.stringify(out, null, 2) : '';
+    }
+
+    function parseCustomFieldsText(text) {
+      const raw = String(text ?? '').trim();
+      if (raw === '') return { ok: true, value: undefined, map: {} };
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return { ok: false };
+      }
+      if (parsed === null) return { ok: true, value: undefined, map: {} };
+      if (Array.isArray(parsed)) {
+        const map = {};
+        for (const item of parsed) {
+          if (!item || typeof item !== 'object') return { ok: false };
+          map[String(item.id)] = item.value;
+        }
+        return { ok: true, value: parsed, map };
+      }
+      if (typeof parsed === 'object') return { ok: true, value: parsed, map: parsed };
+      return { ok: false };
+    }
+
+    function canonicalObjectText(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return JSON.stringify(value ?? null);
+      const out = {};
+      for (const key of Object.keys(value).sort()) out[key] = value[key];
+      return JSON.stringify(out);
+    }
+
+    function IssueCreateDialog({ t, parent, onClose, onDone }) {
+      const { instances, instance, setInstance, error: instancesError } = useRedmineInstances(parent?.instance);
+      const [projectId, setProjectId] = useState(parent?.project_id ? String(parent.project_id) : '');
+      const { options, project, loading: optionsLoading, error: optionsError } = useIssueOptions(instance, projectId);
+      const [form, setForm] = useState({
+        subject: '', description: '', trackerId: '', statusId: '', priorityId: '', assignedToId: '',
+        categoryId: '', versionId: '', parentIssueId: parent ? String(parent.id) : '',
+        startDate: '', dueDate: '', estimatedHours: '', doneRatio: '', isPrivate: false, customFields: '',
+        uploads: [],
       });
+      const [error, setError] = useState(null);
+      const [saving, setSaving] = useState(false);
+      const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
+
+      useEffect(() => {
+        if (!projectId && options.projects.length > 0) setProjectId(String(options.projects[0].id));
+      }, [options.projects, projectId]);
+
+      useEffect(() => {
+        setForm((prev) => {
+          const next = { ...prev };
+          if (!next.statusId && options.statuses.length > 0) {
+            const preferred = options.statuses.find((item) => String(item.name).toLowerCase() === 'new')
+              || options.statuses.find((item) => item.id === 1)
+              || options.statuses.find((item) => item.is_closed !== true)
+              || options.statuses[0];
+            next.statusId = String(preferred.id);
+          }
+          if (!next.priorityId && options.priorities.length > 0) {
+            const preferred = options.priorities.find((item) => String(item.name).toLowerCase() === 'normal')
+              || options.priorities[0];
+            next.priorityId = String(preferred.id);
+          }
+          const trackerList = project?.trackers?.length ? project.trackers : options.trackers;
+          if (trackerList.length > 0 && !trackerList.some((item) => String(item.id) === String(next.trackerId))) {
+            next.trackerId = String(trackerList[0].id);
+          }
+          if (project) {
+            if (next.categoryId && !project.categories?.some((item) => String(item.id) === String(next.categoryId))) next.categoryId = '';
+            if (next.versionId && !project.versions?.some((item) => String(item.id) === String(next.versionId))) next.versionId = '';
+            if (next.assignedToId && !project.members?.some((item) => String(item.id) === String(next.assignedToId))) next.assignedToId = '';
+          }
+          return next;
+        });
+      }, [options.statuses, options.priorities, options.trackers, project]);
+
+      const submit = async () => {
+        if (saving) return;
+        setError(null);
+        if (!instance) { setError(t('noInstance')); return; }
+        if (!projectId) { setError(t('writeRequired', { field: t('fieldProject') })); return; }
+        const subject = form.subject.trim();
+        if (subject === '') { setError(t('writeRequired', { field: t('fieldSubject') })); return; }
+        if (!form.trackerId) { setError(t('writeRequired', { field: t('fieldTracker') })); return; }
+        const custom = parseCustomFieldsText(form.customFields);
+        if (!custom.ok) { setError(t('issueCustomFieldsInvalid')); return; }
+        let estimate;
+        if (form.estimatedHours.trim() !== '') {
+          estimate = Number(form.estimatedHours);
+          if (!Number.isFinite(estimate) || estimate < 0) { setError(t('fieldEstimate')); return; }
+        }
+        let progress;
+        if (form.doneRatio.trim() !== '') {
+          progress = Number(form.doneRatio);
+          if (!Number.isInteger(progress) || progress < 0 || progress > 100) { setError(t('fieldProgress')); return; }
+        }
+        let parentIssueId;
+        if (form.parentIssueId.trim() !== '') {
+          const value = String(form.parentIssueId).trim().replace(/^#/, '');
+          if (!/^\d+$/.test(value) || Number(value) <= 0) { setError(t('writeRequired', { field: t('fieldParent') })); return; }
+          parentIssueId = Number(value);
+        }
+        const args = {
+          action: 'issue_create', instance, project_id: projectId, subject,
+          description: form.description, tracker_id: Number(form.trackerId), is_private: form.isPrivate === true,
+        };
+        if (form.statusId) args.status_id = Number(form.statusId);
+        if (form.priorityId) args.priority_id = Number(form.priorityId);
+        if (form.assignedToId) args.assigned_to_id = Number(form.assignedToId);
+        if (form.categoryId) args.category_id = Number(form.categoryId);
+        if (form.versionId) args.fixed_version_id = Number(form.versionId);
+        if (parentIssueId !== undefined) args.parent_issue_id = parentIssueId;
+        if (form.startDate) args.start_date = form.startDate;
+        if (form.dueDate) args.due_date = form.dueDate;
+        if (estimate !== undefined) args.estimated_hours = estimate;
+        if (progress !== undefined) args.done_ratio = progress;
+        if (custom.value !== undefined) args.custom_fields = custom.value;
+        const uploads = uploadsForTool(form.uploads);
+        if (uploads.length > 0) args.uploads = uploads;
+        setSaving(true);
+        try {
+          const result = await callHost('redmine', args);
+          onDone?.(result);
+        } catch (saveError) {
+          setError(String(saveError?.message ?? saveError));
+          setSaving(false);
+        }
+      };
+
+      const trackerList = project?.trackers?.length ? project.trackers : options.trackers;
+      const members = project?.members ?? [];
+      const categories = project?.categories ?? [];
+      const versions = project?.versions ?? [];
+      const title = parent ? t('issueSubtaskTitle', { id: parent.id }) : t('issueCreateTitle');
+      const footer = h(React.Fragment, null,
+        h(SmallButton, { onClick: onClose, disabled: saving }, t('cancel')),
+        h(SmallButton, { onClick: submit, disabled: saving || optionsLoading }, saving ? t('saving') : t('issueCreateSubmit')),
+      );
+      const instanceSelect = h('select', {
+        style: { ...writeInputStyle, opacity: parent ? 0.65 : 1 }, value: instance, disabled: Boolean(parent),
+        onChange: (event) => {
+          setInstance(event.target.value);
+          setProjectId('');
+          setForm((prev) => ({
+            ...prev, trackerId: '', statusId: '', priorityId: '', assignedToId: '', categoryId: '', versionId: '', uploads: [],
+          }));
+        },
+      }, ...(instances.length > 0 ? instances : [{ name: instance || 'default', default: true }]).map((item) =>
+        h('option', { key: item.name, value: item.name }, item.name + (item.default ? ' (默认)' : ''))));
+      return h(Modal, { t, title, onClose: saving ? () => {} : onClose, footer, width: 660 },
+        instancesError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)' } }, instancesError) : null,
+        error ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } }, error) : null,
+        h('div', { style: writeRowStyle },
+          instances.length > 1 ? h('div', { style: writeColStyle }, h(Field, { label: t('instance'), required: true }, instanceSelect)) : null,
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldProject'), required: true },
+            h('select', {
+              style: writeInputStyle, value: projectId,
+              onChange: (event) => {
+                setProjectId(event.target.value);
+                setForm((prev) => ({ ...prev, categoryId: '', versionId: '', assignedToId: '' }));
+              },
+            }, h('option', { value: '' }, '—'), ...options.projects.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name + ' (' + item.id + ')'))))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldTracker'), required: true },
+            h('select', { style: writeInputStyle, value: form.trackerId, onChange: (event) => setField('trackerId', event.target.value) },
+              h('option', { value: '' }, '—'), ...trackerList.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))),
+        ),
+        h(Field, { label: t('fieldSubject'), required: true },
+          h('input', { type: 'text', value: form.subject, style: writeInputStyle, onChange: (event) => setField('subject', event.target.value) })),
+        h(Field, { label: t('fieldDescription') },
+          h('textarea', { value: form.description, style: writeTextareaStyle, rows: 5, onChange: (event) => setField('description', event.target.value) })),
+        h('div', { style: writeRowStyle },
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldStatus') },
+            h('select', { style: writeInputStyle, value: form.statusId, onChange: (event) => setField('statusId', event.target.value) },
+              h('option', { value: '' }, '—'), ...options.statuses.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldPriority') },
+            h('select', { style: writeInputStyle, value: form.priorityId, onChange: (event) => setField('priorityId', event.target.value) },
+              h('option', { value: '' }, '—'), ...options.priorities.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldAssignee') },
+            h('select', { style: writeInputStyle, value: form.assignedToId, onChange: (event) => setField('assignedToId', event.target.value) },
+              h('option', { value: '' }, t('fieldUnassigned')), ...members.map((item) => h('option', { key: (item.type || 'u') + item.id, value: String(item.id) }, item.name + (item.type === 'group' ? ' (组)' : '')))))),
+        ),
+        h('div', { style: writeRowStyle },
+          categories.length > 0 ? h('div', { style: writeColStyle }, h(Field, { label: t('fieldCategory') }, h('select', { style: writeInputStyle, value: form.categoryId, onChange: (event) => setField('categoryId', event.target.value) }, h('option', { value: '' }, '—'), ...categories.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))) : null,
+          versions.length > 0 ? h('div', { style: writeColStyle }, h(Field, { label: t('versionFilter') }, h('select', { style: writeInputStyle, value: form.versionId, onChange: (event) => setField('versionId', event.target.value) }, h('option', { value: '' }, '—'), ...versions.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))) : null,
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldParent') }, h('input', { type: 'text', value: form.parentIssueId, placeholder: t('issueParentPlaceholder'), style: writeInputStyle, onChange: (event) => setField('parentIssueId', event.target.value) }))),
+        ),
+        h('div', { style: writeRowStyle },
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldStartDate') }, h('input', { type: 'date', value: form.startDate, style: writeInputStyle, onChange: (event) => setField('startDate', event.target.value) }))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldDueDate') }, h('input', { type: 'date', value: form.dueDate, style: writeInputStyle, onChange: (event) => setField('dueDate', event.target.value) }))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldEstimate') }, h('input', { type: 'number', min: 0, step: '0.01', value: form.estimatedHours, style: writeInputStyle, onChange: (event) => setField('estimatedHours', event.target.value) }))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldProgress') }, h('input', { type: 'number', min: 0, max: 100, step: 1, value: form.doneRatio, style: writeInputStyle, onChange: (event) => setField('doneRatio', event.target.value) }))),
+        ),
+        h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dsw-alias-label-primary)' } },
+          h('input', { type: 'checkbox', checked: form.isPrivate === true, onChange: (event) => setField('isPrivate', event.target.checked) }),
+          t('fieldPrivate')),
+        h(Field, { label: t('fieldCustomFields'), hint: t('fieldCustomFieldsHint') },
+          h('textarea', { value: form.customFields, style: { ...writeTextareaStyle, minHeight: 52, fontSize: 11 }, rows: 2, onChange: (event) => setField('customFields', event.target.value) })),
+        h('div', null,
+          h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4 } }, t('fieldAttachments')),
+          h(AttachmentPicker, { t, instance, uploads: form.uploads, onChange: (uploads) => setField('uploads', uploads), disabled: saving || optionsLoading })),
+        optionsError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)' } }, optionsError) : null,
+        h('div', { style: { fontSize: 10, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, t('writeHint')),
+      );
+    }
+
+    function IssueEditDialog({ t, item, onClose, onDone }) {
+      const { instance, error: instancesError } = useRedmineInstances(item.instance);
+      const [projectId, setProjectId] = useState(item.project_id ? String(item.project_id) : '');
+      const { options, project, loading: optionsLoading, error: optionsError } = useIssueOptions(instance, projectId);
+      const [detail, setDetail] = useState(null);
+      const [initial, setInitial] = useState(null);
+      const [form, setForm] = useState(null);
+      const [loadError, setLoadError] = useState(null);
+      const [loadingDetail, setLoadingDetail] = useState(true);
+      const [error, setError] = useState(null);
+      const [saving, setSaving] = useState(false);
+      const setField = (key, value) => setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
+
+      useEffect(() => {
+        if (!instance) return undefined;
+        let cancelled = false;
+        setLoadingDetail(true);
+        setLoadError(null);
+        callHost('redmine', { action: 'issue', issue_id: item.id, full: true, instance }).then((result) => {
+          if (cancelled) return;
+          const issue = result?.items?.[0];
+          if (!issue) throw new Error(t('issueLookupMissing', { id: item.id }));
+          setDetail(issue);
+          if (issue.project_id !== undefined && issue.project_id !== null) {
+            setProjectId((prev) => prev || String(issue.project_id));
+          }
+          const customMap = {};
+          for (const field of Array.isArray(issue.custom_fields) ? issue.custom_fields : []) {
+            if (field && field.id !== undefined) customMap[String(field.id)] = field.value;
+          }
+          const nextForm = {
+            subject: issue.subject || '',
+            description: issue.description_full ?? issue.description ?? '',
+            trackerId: issue.tracker_id !== undefined && issue.tracker_id !== null ? String(issue.tracker_id) : '',
+            statusId: issue.status_id !== undefined && issue.status_id !== null ? String(issue.status_id) : '',
+            priorityId: issue.priority_id !== undefined && issue.priority_id !== null ? String(issue.priority_id) : '',
+            assignedToId: issue.assigned_to_id !== undefined && issue.assigned_to_id !== null ? String(issue.assigned_to_id) : '',
+            categoryId: issue.category_id !== undefined && issue.category_id !== null ? String(issue.category_id) : '',
+            versionId: issue.fixed_version_id !== undefined && issue.fixed_version_id !== null ? String(issue.fixed_version_id) : '',
+            parentIssueId: issue.parent_id !== undefined && issue.parent_id !== null ? String(issue.parent_id) : '',
+            startDate: issue.start_date || '',
+            dueDate: issue.due_date || '',
+            estimatedHours: issue.estimated_hours !== undefined && issue.estimated_hours !== null ? String(issue.estimated_hours) : '',
+            doneRatio: issue.done_ratio !== undefined && issue.done_ratio !== null ? String(issue.done_ratio) : '',
+            isPrivate: issue.is_private === true,
+            customFields: customFieldsToText(issue.custom_fields),
+            notes: '', privateNotes: false, uploads: [],
+          };
+          setForm(nextForm);
+          setInitial({
+            ...nextForm,
+            updatedOn: issue.updated_on,
+            customMap,
+            descriptionTruncated: issue.description_truncated === true,
+            descriptionFullAvailable: typeof issue.description_full === 'string',
+          });
+          setLoadingDetail(false);
+        }).catch((loadFailure) => {
+          if (cancelled) return;
+          setLoadError(String(loadFailure?.message ?? loadFailure));
+          setLoadingDetail(false);
+        });
+        return () => { cancelled = true; };
+      }, [item.id, instance]);
+
+      const mergeOptions = (list, currentId, currentName) => {
+        const out = Array.isArray(list) ? [...list] : [];
+        if (currentId !== undefined && currentId !== null && !out.some((entry) => String(entry.id) === String(currentId))) {
+          out.unshift({ id: Number(currentId), name: currentName || String(currentId) });
+        }
+        return out;
+      };
+
+      const submit = async () => {
+        if (saving || !form || !initial || !detail) return;
+        setError(null);
+        if (!instance) { setError(t('noInstance')); return; }
+        if (!form.trackerId) { setError(t('writeRequired', { field: t('fieldTracker') })); return; }
+        if (!form.statusId) { setError(t('writeRequired', { field: t('fieldStatus') })); return; }
+        const parentText = String(form.parentIssueId ?? '').trim().replace(/^#/, '');
+        if (parentText !== '' && !/^\d+$/.test(parentText)) { setError(t('writeRequired', { field: t('fieldParent') })); return; }
+        const patch = {};
+        const subject = form.subject.trim();
+        if (subject === '') { setError(t('writeRequired', { field: t('fieldSubject') })); return; }
+        if (subject !== initial.subject.trim()) patch.subject = subject;
+        const descriptionLocked = initial.descriptionTruncated === true && initial.descriptionFullAvailable !== true;
+        if (!descriptionLocked && form.description !== initial.description) patch.description = form.description;
+        const compareId = (key, field, { allowZero = true } = {}) => {
+          if (String(form[key] ?? '') === String(initial[key] ?? '')) return undefined;
+          const text = String(form[key] ?? '').trim();
+          if (text === '') {
+            if (allowZero) return 0;
+            setError(t('writeRequired', { field }));
+            return undefined;
+          }
+          const num = Number(text);
+          if (!Number.isInteger(num) || num <= 0) { setError(field + ' id'); return undefined; }
+          return num;
+        };
+        const trackerId = compareId('trackerId', t('fieldTracker'), { allowZero: false });
+        if (trackerId !== undefined) patch.tracker_id = trackerId;
+        const statusId = compareId('statusId', t('fieldStatus'), { allowZero: false });
+        if (statusId !== undefined) patch.status_id = statusId;
+        const priorityId = compareId('priorityId', t('fieldPriority'), { allowZero: false });
+        if (priorityId !== undefined) patch.priority_id = priorityId;
+        const assignedId = compareId('assignedToId', t('fieldAssignee'));
+        if (assignedId !== undefined) patch.assigned_to_id = assignedId;
+        const categoryId = compareId('categoryId', t('fieldCategory'));
+        if (categoryId !== undefined) patch.category_id = categoryId;
+        const versionId = compareId('versionId', t('versionFilter'));
+        if (versionId !== undefined) patch.fixed_version_id = versionId;
+        const parentId = compareId('parentIssueId', t('fieldParent'));
+        if (parentId !== undefined) patch.parent_issue_id = parentId;
+        if (form.startDate !== initial.startDate) patch.start_date = form.startDate || '';
+        if (form.dueDate !== initial.dueDate) patch.due_date = form.dueDate || '';
+        if (form.estimatedHours !== initial.estimatedHours) {
+          if (form.estimatedHours.trim() === '') patch.estimated_hours = '';
+          else {
+            const hours = Number(form.estimatedHours);
+            if (!Number.isFinite(hours) || hours < 0) { setError(t('fieldEstimate')); return; }
+            patch.estimated_hours = hours;
+          }
+        }
+        if (String(form.doneRatio).trim() !== String(initial.doneRatio).trim()) {
+          const progress = form.doneRatio.trim() === '' ? 0 : Number(form.doneRatio);
+          if (!Number.isInteger(progress) || progress < 0 || progress > 100) { setError(t('fieldProgress')); return; }
+          patch.done_ratio = progress;
+        }
+        if (form.isPrivate !== initial.isPrivate) patch.is_private = form.isPrivate === true;
+        const custom = parseCustomFieldsText(form.customFields);
+        if (!custom.ok) { setError(t('issueCustomFieldsInvalid')); return; }
+        if (canonicalObjectText(custom.map) !== canonicalObjectText(initial.customMap)) {
+          patch.custom_fields = custom.value ?? [];
+        }
+        if (form.notes.trim() !== '') patch.notes = form.notes;
+        if (form.privateNotes === true) patch.private_notes = true;
+        const uploads = uploadsForTool(form.uploads);
+        if (uploads.length > 0) patch.uploads = uploads;
+        if (Object.keys(patch).length === 0) { setError(t('writeNoChanges')); return; }
+        patch.action = 'issue_update';
+        patch.issue_id = detail.id;
+        patch.instance = instance;
+        if (detail.updated_on) patch.expected_updated_on = detail.updated_on;
+        setSaving(true);
+        try {
+          const result = await callHost('redmine', patch);
+          onDone?.(result);
+        } catch (saveError) {
+          setError(String(saveError?.message ?? saveError));
+          setSaving(false);
+        }
+      };
+
+      const title = t('issueEditTitle', { id: item.id });
+      const descriptionLocked = initial?.descriptionTruncated === true && initial?.descriptionFullAvailable !== true;
+      if (loadingDetail || !form || !initial || !detail) {
+        return h(Modal, {
+          t, title, onClose, width: 660,
+          footer: h(SmallButton, { onClick: onClose }, t('close')),
+        },
+          instancesError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)' } }, instancesError) : null,
+          loadError
+            ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } }, loadError)
+            : h(Line, null, t('loading')),
+        );
+      }
+
+      const statusList = mergeOptions(
+        detail.allowed_statuses?.length ? detail.allowed_statuses : options.statuses,
+        detail.status_id, detail.status,
+      );
+      const trackerList = mergeOptions(project?.trackers?.length ? project.trackers : options.trackers, detail.tracker_id, detail.tracker);
+      const memberList = mergeOptions(project?.members ?? [], detail.assigned_to_id, detail.assigned_to);
+      const categoryList = mergeOptions(project?.categories ?? [], detail.category_id, detail.category);
+      const versionList = mergeOptions(project?.versions ?? [], detail.fixed_version_id, detail.fixed_version);
+      const footer = h(React.Fragment, null,
+        h(SmallButton, { onClick: onClose, disabled: saving }, t('cancel')),
+        h(SmallButton, { onClick: submit, disabled: saving || optionsLoading }, saving ? t('saving') : t('issueUpdateSubmit')),
+      );
+      return h(Modal, { t, title, onClose: saving ? () => {} : onClose, footer, width: 680 },
+        instancesError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)' } }, instancesError) : null,
+        optionsError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-warn-primary)' } }, optionsError) : null,
+        error ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } }, error) : null,
+        h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
+          t('fieldProject') + ': ' + (detail.project || project?.name || '—') + ' · #' + detail.id),
+        h('div', { style: writeRowStyle },
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldTracker'), required: true },
+            h('select', { style: writeInputStyle, value: form.trackerId, onChange: (event) => setField('trackerId', event.target.value) },
+              h('option', { value: '' }, '—'), ...trackerList.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldStatus'), required: true },
+            h('select', { style: writeInputStyle, value: form.statusId, onChange: (event) => setField('statusId', event.target.value) },
+              h('option', { value: '' }, '—'), ...statusList.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldPriority') },
+            h('select', { style: writeInputStyle, value: form.priorityId, onChange: (event) => setField('priorityId', event.target.value) },
+              h('option', { value: '' }, '—'), ...options.priorities.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))),
+        ),
+        h(Field, { label: t('fieldSubject'), required: true },
+          h('input', { type: 'text', value: form.subject, style: writeInputStyle, onChange: (event) => setField('subject', event.target.value) })),
+        h(Field, { label: t('fieldDescription'), hint: descriptionLocked ? t('issueDescriptionTooLong') : undefined },
+          h('textarea', { value: form.description, style: { ...writeTextareaStyle, minHeight: 120, opacity: descriptionLocked ? 0.65 : 1 }, rows: 7, disabled: descriptionLocked, onChange: (event) => setField('description', event.target.value) })),
+        h('div', { style: writeRowStyle },
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldAssignee') },
+            h('select', { style: writeInputStyle, value: form.assignedToId, onChange: (event) => setField('assignedToId', event.target.value) },
+              h('option', { value: '' }, t('fieldUnassigned')), ...memberList.map((item) => h('option', { key: (item.type || 'u') + item.id, value: String(item.id) }, item.name + (item.type === 'group' ? ' (组)' : '')))))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldParent') },
+            h('input', { type: 'text', value: form.parentIssueId, placeholder: t('issueParentPlaceholder'), style: writeInputStyle, onChange: (event) => setField('parentIssueId', event.target.value) }))),
+        ),
+        h('div', { style: writeRowStyle },
+          categoryList.length > 0 ? h('div', { style: writeColStyle }, h(Field, { label: t('fieldCategory') }, h('select', { style: writeInputStyle, value: form.categoryId, onChange: (event) => setField('categoryId', event.target.value) }, h('option', { value: '' }, '—'), ...categoryList.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))) : null,
+          versionList.length > 0 ? h('div', { style: writeColStyle }, h(Field, { label: t('versionFilter') }, h('select', { style: writeInputStyle, value: form.versionId, onChange: (event) => setField('versionId', event.target.value) }, h('option', { value: '' }, '—'), ...versionList.map((item) => h('option', { key: item.id, value: String(item.id) }, item.name))))) : null,
+        ),
+        h('div', { style: writeRowStyle },
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldStartDate') }, h('input', { type: 'date', value: form.startDate, style: writeInputStyle, onChange: (event) => setField('startDate', event.target.value) }))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldDueDate') }, h('input', { type: 'date', value: form.dueDate, style: writeInputStyle, onChange: (event) => setField('dueDate', event.target.value) }))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldEstimate') }, h('input', { type: 'number', min: 0, step: '0.01', value: form.estimatedHours, style: writeInputStyle, onChange: (event) => setField('estimatedHours', event.target.value) }))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldProgress') }, h('input', { type: 'number', min: 0, max: 100, step: 1, value: form.doneRatio, style: writeInputStyle, onChange: (event) => setField('doneRatio', event.target.value) }))),
+        ),
+        h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dsw-alias-label-primary)' } },
+          h('input', { type: 'checkbox', checked: form.isPrivate === true, onChange: (event) => setField('isPrivate', event.target.checked) }),
+          t('fieldPrivate')),
+        h(Field, { label: t('fieldCustomFields'), hint: t('fieldCustomFieldsHint') },
+          h('textarea', { value: form.customFields, style: { ...writeTextareaStyle, minHeight: 52, fontSize: 11 }, rows: 2, onChange: (event) => setField('customFields', event.target.value) })),
+        h(Field, { label: t('fieldNotes') },
+          h('textarea', { value: form.notes, style: { ...writeTextareaStyle, minHeight: 60 }, rows: 3, placeholder: t('fieldNotes'), onChange: (event) => setField('notes', event.target.value) })),
+        h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dsw-alias-label-primary)' } },
+          h('input', { type: 'checkbox', checked: form.privateNotes === true, onChange: (event) => setField('privateNotes', event.target.checked) }),
+          t('fieldPrivateNotes')),
+        h('div', null,
+          h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4 } }, t('fieldAttachments')),
+          h(AttachmentPicker, { t, instance, uploads: form.uploads, onChange: (uploads) => setField('uploads', uploads), disabled: saving || optionsLoading })),
+        h('div', { style: { fontSize: 10, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, t('writeHint')),
+      );
+    }
+
+    function CommentDialog({ t, item, onClose, onDone }) {
+      const [notes, setNotes] = useState('');
+      const [privateNotes, setPrivateNotes] = useState(false);
+      const [uploads, setUploads] = useState([]);
+      const [error, setError] = useState(null);
+      const [saving, setSaving] = useState(false);
+      const submit = async () => {
+        if (saving) return;
+        setError(null);
+        const uploadList = uploadsForTool(uploads);
+        if (notes.trim() === '' && uploadList.length === 0) { setError(t('issueCommentRequired')); return; }
+        setSaving(true);
+        try {
+          const result = await callHost('redmine', {
+            action: 'issue_comment', issue_id: item.id, instance: item.instance,
+            notes, private_notes: privateNotes === true, uploads: uploadList,
+          });
+          onDone?.(result);
+        } catch (saveError) {
+          setError(String(saveError?.message ?? saveError));
+          setSaving(false);
+        }
+      };
+      return h(Modal, {
+        t, title: t('issueCommentTitle', { id: item.id }), onClose: saving ? () => {} : onClose,
+        footer: h(React.Fragment, null,
+          h(SmallButton, { onClick: onClose, disabled: saving }, t('cancel')),
+          h(SmallButton, { onClick: submit, disabled: saving }, saving ? t('saving') : t('issueCommentSubmit')),
+        ),
+      },
+        h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '#' + item.id + ' ' + (item.subject || '')),
+        error ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } }, error) : null,
+        h(Field, { label: t('fieldNotes'), required: true },
+          h('textarea', { value: notes, style: writeTextareaStyle, rows: 5, onChange: (event) => setNotes(event.target.value) })),
+        h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dsw-alias-label-primary)' } },
+          h('input', { type: 'checkbox', checked: privateNotes, onChange: (event) => setPrivateNotes(event.target.checked) }),
+          t('fieldPrivateNotes')),
+        h('div', null,
+          h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4 } }, t('fieldAttachments')),
+          h(AttachmentPicker, { t, instance: item.instance, uploads, onChange: setUploads, disabled: saving })),
+        h('div', { style: { fontSize: 10, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, t('writeHint')),
+      );
+    }
+
+    function WikiEditorDialog({ t, onClose, onDone }) {
+      const { instances, instance, setInstance, error: instancesError } = useRedmineInstances();
+      const { options, loading: optionsLoading, error: optionsError } = useIssueOptions(instance, '');
+      const [projectId, setProjectId] = useState('');
+      const [pageTitle, setPageTitle] = useState('');
+      const [text, setText] = useState('');
+      const [comments, setComments] = useState('');
+      const [version, setVersion] = useState(null);
+      const [loadedKey, setLoadedKey] = useState(null);
+      const [loadMessage, setLoadMessage] = useState(null);
+      const [loadError, setLoadError] = useState(null);
+      const [loadingPage, setLoadingPage] = useState(false);
+      const [uploads, setUploads] = useState([]);
+      const [error, setError] = useState(null);
+      const [saving, setSaving] = useState(false);
+      const currentKey = projectId + '\u0000' + pageTitle.trim();
+      const loadedForCurrent = loadedKey !== null && loadedKey === currentKey;
+
+      useEffect(() => {
+        if (!projectId && options.projects.length > 0) {
+          const first = options.projects[0];
+          setProjectId(String(first.identifier || first.id));
+        }
+      }, [options.projects, projectId]);
+
+      const loadPage = async () => {
+        if (!instance) { setError(t('noInstance')); return; }
+        const title = pageTitle.trim();
+        if (!projectId || !title) { setError(t('wikiPageRequired')); return; }
+        setLoadingPage(true);
+        setLoadError(null);
+        setLoadMessage(null);
+        setError(null);
+        try {
+          const result = await callHost('redmine', { action: 'wiki', project: projectId, wiki_page: title, full: true, instance });
+          const page = result?.items?.[0];
+          if (!page) throw new Error(t('wikiLoadFailed'));
+          setText(page.text_full ?? page.text ?? '');
+          setVersion(page.version ?? null);
+          setLoadedKey(projectId + '\u0000' + title);
+          setLoadMessage(t('wikiLoaded', { version: page.version ?? '?' }));
+          if (page.text_truncated === true && page.text_full === undefined) {
+            setLoadError(t('issueDescriptionTooLong'));
+          }
+        } catch (loadFailure) {
+          const message = String(loadFailure?.message ?? loadFailure);
+          setPageTitle(title);
+          if (/HTTP 404|未找到/.test(message)) {
+            setLoadedKey(null);
+            setVersion(null);
+            setLoadMessage(t('wikiLoadMissing'));
+          } else {
+            setLoadError(message);
+          }
+        } finally {
+          setLoadingPage(false);
+        }
+      };
+
+      const submit = async () => {
+        if (saving) return;
+        setError(null);
+        if (!instance) { setError(t('noInstance')); return; }
+        const title = pageTitle.trim();
+        if (!projectId || !title) { setError(t('wikiPageRequired')); return; }
+        setSaving(true);
+        try {
+          if (!loadedForCurrent) {
+            // 防止未加载就覆盖同名页面：先确认页面是否已存在。
+            try {
+              await callHost('redmine', { action: 'wiki', project: projectId, wiki_page: title, full: false, instance });
+              setError(t('wikiExistsHint'));
+              setSaving(false);
+              return;
+            } catch (probeError) {
+              if (!/HTTP 404|未找到/.test(String(probeError?.message ?? probeError))) throw probeError;
+            }
+          }
+          const args = {
+            action: 'wiki_update', project: projectId, wiki_page: title, text, comments,
+            instance,
+          };
+          if (loadedForCurrent && version !== null && version !== undefined) args.version = version;
+          const uploadList = uploadsForTool(uploads);
+          if (uploadList.length > 0) args.uploads = uploadList;
+          const result = await callHost('redmine', args);
+          onDone?.(result);
+        } catch (saveError) {
+          setError(String(saveError?.message ?? saveError));
+          setSaving(false);
+        }
+      };
+
+      const projectOptions = options.projects;
+      const footer = h(React.Fragment, null,
+        h(SmallButton, { onClick: onClose, disabled: saving }, t('cancel')),
+        h(SmallButton, { onClick: submit, disabled: saving || loadingPage || optionsLoading || !loadedForCurrent && text === '' }, saving ? t('saving') : t('save')),
+      );
+      return h(Modal, { t, title: t('wikiEditTitle'), onClose: saving ? () => {} : onClose, footer, width: 760 },
+        instancesError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)' } }, instancesError) : null,
+        error ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } }, error) : null,
+        h('div', { style: writeRowStyle },
+          instances.length > 1 ? h('div', { style: writeColStyle }, h(Field, { label: t('instance'), required: true },
+            h('select', { style: writeInputStyle, value: instance, onChange: (event) => {
+              setInstance(event.target.value); setProjectId(''); setLoadedKey(null); setVersion(null); setLoadMessage(null); setText(''); setUploads([]);
+            } }, ...instances.map((item) => h('option', { key: item.name, value: item.name }, item.name + (item.default ? ' (默认)' : '')))))) : null,
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldWikiProject'), required: true },
+            h('select', { style: writeInputStyle, value: projectId, onChange: (event) => {
+              setProjectId(event.target.value); setLoadedKey(null); setVersion(null); setLoadMessage(null); setLoadError(null); setText('');
+            } }, h('option', { value: '' }, '—'), ...projectOptions.map((item) => {
+              const value = String(item.identifier || item.id);
+              return h('option', { key: value, value }, item.name + (item.identifier ? ' (' + item.identifier + ')' : ''));
+            })))),
+          h('div', { style: writeColStyle }, h(Field, { label: t('fieldWikiPage'), required: true },
+            h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+              h('input', { type: 'text', value: pageTitle, style: writeInputStyle, placeholder: t('wikiTitleInputPlaceholder'), onChange: (event) => { setPageTitle(event.target.value); setLoadedKey(null); setVersion(null); setLoadMessage(null); } }),
+              h(SmallButton, { onClick: loadPage, disabled: loadingPage || optionsLoading }, loadingPage ? t('wikiLoading') : t('wikiLoad'))))),
+        ),
+        loadMessage ? h('div', { style: { fontSize: 11, lineHeight: 1.5, color: loadedForCurrent ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-secondary)' } }, loadMessage) : null,
+        loadError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } }, loadError) : null,
+        !loadedForCurrent ? h('div', { style: { fontSize: 10, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, t('wikiLoadHint')) : null,
+        h(Field, { label: t('fieldWikiText') },
+          h('textarea', { value: text, style: { ...writeTextareaStyle, minHeight: 180 }, rows: 10, onChange: (event) => setText(event.target.value) })),
+        h(Field, { label: t('fieldWikiComments') },
+          h('input', { type: 'text', value: comments, style: writeInputStyle, onChange: (event) => setComments(event.target.value) })),
+        h('div', null,
+          h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4 } }, t('fieldAttachments')),
+          h(AttachmentPicker, { t, instance, uploads, onChange: setUploads, disabled: saving })),
+        optionsError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-warn-primary)' } }, optionsError) : null,
+        h('div', { style: { fontSize: 10, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, t('writeHint')),
+      );
+    }
+
+    function RelationChecklistDialog({ t, initialIssue, initialMode = 'relation', onClose, onDone, onNotice }) {
+      const { instances, instance, setInstance } = useRedmineInstances(initialIssue?.instance);
+      const [mode, setMode] = useState(initialMode);
+      const [issueText, setIssueText] = useState(initialIssue?.id ? String(initialIssue.id) : '');
+      const [targetText, setTargetText] = useState('');
+      const [relationType, setRelationType] = useState('relates');
+      const [items, setItems] = useState([]);
+      const [loaded, setLoaded] = useState(false);
+      const [loadingChecklist, setLoadingChecklist] = useState(false);
+      const [busyItem, setBusyItem] = useState(null);
+      const [error, setError] = useState(null);
+      const [saving, setSaving] = useState(false);
+      const relationTypes = ['relates', 'duplicates', 'duplicated', 'blocks', 'blocked', 'precedes', 'follows', 'copied_to', 'copied_from'];
+      const relationLabels = {
+        relates: t('relationType_relates'), duplicates: t('relationType_duplicates'), duplicated: t('relationType_duplicated'),
+        blocks: t('relationType_blocks'), blocked: t('relationType_blocked'), precedes: t('relationType_precedes'),
+        follows: t('relationType_follows'), copied_to: t('relationType_copied_to'), copied_from: t('relationType_copied_from'),
+      };
+      const parseIssue = (raw) => {
+        const value = String(raw ?? '').trim().replace(/^#/, '');
+        if (!/^\d+$/.test(value) || Number(value) <= 0) return null;
+        return Number(value);
+      };
+      const submitRelation = async () => {
+        if (saving) return;
+        setError(null);
+        if (!instance) { setError(t('noInstance')); return; }
+        const issueId = parseIssue(issueText);
+        const targetId = parseIssue(targetText);
+        if (!issueId) { setError(t('writeRequired', { field: t('timeIssue') })); return; }
+        if (!targetId) { setError(t('writeRequired', { field: t('fieldTargetIssue') })); return; }
+        if (issueId === targetId) { setError(t('relationSelf')); return; }
+        setSaving(true);
+        try {
+          const result = await callHost('redmine', {
+            action: 'relation_create', issue_id: issueId, target_issue_id: targetId, relation_type: relationType, instance,
+          });
+          onDone?.(result);
+        } catch (saveError) {
+          setError(String(saveError?.message ?? saveError));
+          setSaving(false);
+        }
+      };
+      const loadChecklist = async () => {
+        if (loadingChecklist) return;
+        setError(null);
+        if (!instance) { setError(t('noInstance')); return; }
+        const issueId = parseIssue(issueText);
+        if (!issueId) { setError(t('writeRequired', { field: t('timeIssue') })); return; }
+        setLoadingChecklist(true);
+        try {
+          const result = await callHost('redmine', { action: 'issue', issue_id: issueId, instance, full: false });
+          const issue = result?.items?.[0];
+          const list = Array.isArray(issue?.checklists) ? issue.checklists : [];
+          setItems(list);
+          setLoaded(true);
+          onNotice?.(t('checklistLoaded', { count: list.length }));
+        } catch (loadError) {
+          setLoaded(false);
+          setItems([]);
+          setError(String(loadError?.message ?? loadError));
+        } finally {
+          setLoadingChecklist(false);
+        }
+      };
+      const toggleItem = async (entry, checked) => {
+        if (busyItem !== null) return;
+        const issueId = parseIssue(issueText);
+        if (!issueId) { setError(t('writeRequired', { field: t('timeIssue') })); return; }
+        setBusyItem(entry.id);
+        setError(null);
+        try {
+          await callHost('redmine', {
+            action: 'checklist_toggle', issue_id: issueId, item_id: entry.id, subject: entry.subject,
+            done: checked, instance,
+          });
+          setItems((prev) => prev.map((item) => (item.id === entry.id ? { ...item, is_done: checked } : item)));
+          onNotice?.(t('checklistToggleSuccess'));
+        } catch (toggleError) {
+          setError(String(toggleError?.message ?? toggleError));
+        } finally {
+          setBusyItem(null);
+        }
+      };
+      const footer = mode === 'relation'
+        ? h(React.Fragment, null,
+          h(SmallButton, { onClick: onClose, disabled: saving }, t('cancel')),
+          h(SmallButton, { onClick: submitRelation, disabled: saving }, saving ? t('saving') : t('relationCreateSubmit')))
+        : h(SmallButton, { onClick: onClose }, t('close'));
+      return h(Modal, { t, title: t('relationAndChecklistTitle'), onClose, footer, width: 520 },
+        h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
+          h(PillButton, { active: mode === 'relation', onClick: () => { setMode('relation'); setError(null); } }, t('relationCreateTitle')),
+          h(PillButton, { active: mode === 'checklist', onClick: () => { setMode('checklist'); setError(null); } }, t('checklistTitle')),
+        ),
+        error ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } }, error) : null,
+        instances.length > 1 || !instance ? h(Field, { label: t('instance'), required: true },
+          h('select', { style: writeInputStyle, value: instance, onChange: (event) => {
+            setInstance(event.target.value); setLoaded(false); setItems([]); setError(null);
+          } }, ...(instances.length > 0 ? instances : [{ name: instance || 'default', default: true }]).map((item) => h('option', { key: item.name, value: item.name }, item.name + (item.default ? ' (默认)' : ''))))) : null,
+        mode === 'relation' ? h(React.Fragment, null,
+          h('div', { style: writeRowStyle },
+            h('div', { style: writeColStyle }, h(Field, { label: t('timeIssue'), required: true },
+              h('input', { type: 'text', value: issueText, style: writeInputStyle, placeholder: '如 166602', onChange: (event) => setIssueText(event.target.value) }))),
+            h('div', { style: writeColStyle }, h(Field, { label: t('fieldTargetIssue'), required: true },
+              h('input', { type: 'text', value: targetText, style: writeInputStyle, placeholder: '如 166603', onChange: (event) => setTargetText(event.target.value) }))),
+          ),
+          h(Field, { label: t('fieldRelationType') },
+            h('select', { style: writeInputStyle, value: relationType, onChange: (event) => setRelationType(event.target.value) },
+              ...relationTypes.map((type) => h('option', { key: type, value: type }, relationLabels[type] || type)))),
+          h('div', { style: { fontSize: 10, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, t('writeHint')),
+        ) : h(React.Fragment, null,
+          h('div', { style: { display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' } },
+            h('div', { style: { flex: '1 1 160px' } }, h(Field, { label: t('timeIssue'), required: true },
+              h('input', { type: 'text', value: issueText, style: writeInputStyle, placeholder: '如 151614', onChange: (event) => { setIssueText(event.target.value); setLoaded(false); setItems([]); } }))),
+            h(SmallButton, { onClick: loadChecklist, disabled: loadingChecklist }, loadingChecklist ? t('checklistLoading') : t('checklistLoad')),
+          ),
+          !loaded ? h(Line, null, t('checklistLoad')) : (items.length === 0 ? h(Line, null, t('checklistEmpty')) :
+            h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+              ...items.map((item) => item.is_section
+                ? h('div', { key: item.id, style: { fontSize: 12, fontWeight: 600, paddingTop: 4 } }, item.subject)
+                : h('label', {
+                  key: item.id,
+                  style: { display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 12, lineHeight: 1.5, padding: '3px 0', opacity: busyItem !== null && busyItem !== item.id ? 0.65 : 1 },
+                },
+                  h('input', {
+                    type: 'checkbox', checked: item.is_done === true, disabled: busyItem !== null,
+                    onChange: (event) => toggleItem(item, event.target.checked),
+                    style: { marginTop: 2 },
+                  }),
+                  h('span', { style: { textDecoration: item.is_done ? 'line-through' : 'none', overflowWrap: 'anywhere' } }, item.subject || ('#' + item.id)),
+                )))),
+          h('div', { style: { fontSize: 10, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, t('writeHint')),
+        ),
+      );
     }
 
     function MrCard({ item, t }) {
@@ -1456,7 +3021,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function IssueCard({ item, t }) {
+    function IssueCard({ item, t, onEdit, onComment, onSubtask }) {
       const status = String(item.status || '');
       const closed = item.is_closed || status === 'Closed' || status === '已关闭';
       const d = item.discussion || {};
@@ -1494,6 +3059,11 @@ window.__ModuleLoader__.load({
             borderRadius: 8, padding: '6px 8px', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
           },
         }, (latest?.user ? latest.user + ': ' : '') + String(noteText).slice(0, 180)) : null,
+        (onComment || onEdit || onSubtask) ? h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+          onComment ? h(SmallButton, { onClick: () => onComment(item), title: t('writeComment') + ' #' + item.id }, t('writeComment')) : null,
+          onEdit ? h(SmallButton, { onClick: () => onEdit(item), title: t('writeEdit') + ' #' + item.id }, t('writeEdit')) : null,
+          onSubtask ? h(SmallButton, { onClick: () => onSubtask(item), title: t('writeSubtask') + ' #' + item.id }, t('writeSubtask')) : null,
+        ) : null,
       );
     }
 
@@ -1563,6 +3133,16 @@ window.__ModuleLoader__.load({
       const [optionsError, setOptionsError] = useState(null);
       const [filtered, setFiltered] = useState({ loading: false, data: null, error: null });
       const [filterRetry, setFilterRetry] = useState(0);
+      const [writeNotice, setWriteNotice] = useState(null);
+      const [writeDialog, setWriteDialog] = useState(null);
+      const notify = useCallback((text) => {
+        if (text) setWriteNotice({ id: Date.now() + Math.random(), text: String(text) });
+      }, []);
+      useEffect(() => {
+        if (!writeNotice) return undefined;
+        const timer = setTimeout(() => setWriteNotice(null), 5000);
+        return () => clearTimeout(timer);
+      }, [writeNotice]);
       const r = store.data?.redmine;
       const baseIssues = Array.isArray(r?.issues) ? r.issues : [];
       const baseUpdates = Array.isArray(r?.updates) ? r.updates : [];
@@ -1696,15 +3276,106 @@ window.__ModuleLoader__.load({
       if (loading) return h(Line, null, t('loading'));
       if (sectionError) {
         return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8 } },
-          h(WeekTimePanel, { t, tick: store.tick, instance: 'all' }),
+          h(WeekTimePanel, { t, tick: store.tick, instance: 'all', onNotice: notify }),
           h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 } },
             h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, t('error') + ': ' + sectionError),
             h(SmallButton, { onClick: reload, disabled: busy }, busy ? t('refreshing') : t('retry'))));
       }
 
       const retryFilter = () => { setFilterRetry((n) => n + 1); };
+      const openIssueDialog = (type, item) => {
+        if (type === 'subtask') setWriteDialog({ type, parent: item });
+        else setWriteDialog({ type, item });
+      };
+      const writeBar = h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+        h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' }, title: t('writeHint') }, t('writeActions')),
+        h(SmallButton, { onClick: () => setWriteDialog({ type: 'create' }), title: t('writeHint') }, t('writeNewIssue')),
+        h(SmallButton, { onClick: () => setWriteDialog({ type: 'wiki' }), title: t('writeHint') }, t('writeWiki')),
+        h(SmallButton, { onClick: () => setWriteDialog({ type: 'more' }), title: t('writeHint') }, t('writeMore')),
+      );
+      const noticeNode = writeNotice
+        ? h('div', {
+          role: 'status', 'aria-live': 'polite',
+          style: {
+            fontSize: 12, lineHeight: 1.5, padding: '6px 9px', borderRadius: 8,
+            border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-2)',
+            color: 'var(--dsw-alias-state-success-primary)', wordBreak: 'break-word',
+          },
+        }, writeNotice.text)
+        : null;
+      const dialogs = writeDialog === null ? null : (() => {
+        if (writeDialog.type === 'create' || writeDialog.type === 'subtask') {
+          return h(IssueCreateDialog, {
+            key: writeDialog.type === 'subtask' ? 'subtask-' + writeDialog.parent.id : 'new-issue',
+            t,
+            parent: writeDialog.parent,
+            onClose: () => setWriteDialog(null),
+            onDone: (result) => {
+              const id = result?.items?.[0]?.id;
+              setWriteDialog(null);
+              notify(t('issueCreateSuccess', { id: id ?? '?' }));
+              reload();
+            },
+          });
+        }
+        if (writeDialog.type === 'edit') {
+          return h(IssueEditDialog, {
+            key: 'edit-' + writeDialog.item.id,
+            t,
+            item: writeDialog.item,
+            onClose: () => setWriteDialog(null),
+            onDone: () => {
+              setWriteDialog(null);
+              notify(t('issueUpdateSuccess', { id: writeDialog.item.id }));
+              reload();
+            },
+          });
+        }
+        if (writeDialog.type === 'comment') {
+          return h(CommentDialog, {
+            key: 'comment-' + writeDialog.item.id,
+            t,
+            item: writeDialog.item,
+            onClose: () => setWriteDialog(null),
+            onDone: () => {
+              setWriteDialog(null);
+              notify(t('issueCommentSuccess', { id: writeDialog.item.id }));
+              reload();
+            },
+          });
+        }
+        if (writeDialog.type === 'wiki') {
+          return h(WikiEditorDialog, {
+            key: 'wiki-editor',
+            t,
+            onClose: () => setWriteDialog(null),
+            onDone: () => {
+              setWriteDialog(null);
+              notify(t('wikiSaved'));
+            },
+          });
+        }
+        if (writeDialog.type === 'more') {
+          return h(RelationChecklistDialog, {
+            key: 'relation-checklist',
+            t,
+            initialIssue: writeDialog.item,
+            initialMode: writeDialog.mode || 'relation',
+            onClose: () => setWriteDialog(null),
+            onDone: () => {
+              setWriteDialog(null);
+              notify(t('relationCreateSuccess'));
+              reload();
+            },
+            onNotice: notify,
+          });
+        }
+        return null;
+      })();
       return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
-        h(WeekTimePanel, { t, tick: store.tick, instance: 'all' }),
+        noticeNode,
+        writeBar,
+        h(WeekTimePanel, { t, tick: store.tick, instance: 'all', onNotice: notify }),
         filterBar,
         filterFailed
           ? h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 } },
@@ -1738,7 +3409,12 @@ window.__ModuleLoader__.load({
           },
             filterLoading && !filtered.data ? h(Line, null, t('filtering'))
               : (issueItems.length === 0 ? h(Line, null, t('empty')) :
-                h('div', null, ...issueItems.map((item) => h(IssueCard, { key: (item.instance || '') + '-' + item.id, item, t })))),
+                h('div', null, ...issueItems.map((item) => h(IssueCard, {
+                  key: (item.instance || '') + '-' + item.id, item, t,
+                  onComment: (it) => openIssueDialog('comment', it),
+                  onEdit: (it) => openIssueDialog('edit', it),
+                  onSubtask: (it) => openIssueDialog('subtask', it),
+                })))),
           ),
 
           h(Section, {
@@ -1751,9 +3427,15 @@ window.__ModuleLoader__.load({
           },
             filterLoading && !filtered.data ? h(Line, null, t('filtering'))
               : (updateItems.length === 0 ? h(Line, null, t('empty')) :
-                h('div', null, ...updateItems.map((item) => h(IssueCard, { key: 'u-' + (item.instance || '') + '-' + item.id, item, t })))),
+                h('div', null, ...updateItems.map((item) => h(IssueCard, {
+                  key: 'u-' + (item.instance || '') + '-' + item.id, item, t,
+                  onComment: (it) => openIssueDialog('comment', it),
+                  onEdit: (it) => openIssueDialog('edit', it),
+                  onSubtask: (it) => openIssueDialog('subtask', it),
+                })))),
           ),
         ),
+        dialogs,
       );
     }
 

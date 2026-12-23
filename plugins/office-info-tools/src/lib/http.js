@@ -3,8 +3,8 @@
  *
  * 所有平台模块都应通过这里发请求，保证错误格式一致、日志可控。
  *
- * 强制只读：每个请求在真正发出前都经过只读策略校验（src/lib/readonly.js），
- * PUT/PATCH/DELETE 一律拒绝，POST 只放行只读查询端点白名单。
+ * 写入策略：每个请求在真正发出前都经过策略校验（src/lib/readonly.js）：
+ * 仅 Redmine 受控写端点允许 POST/PUT/DELETE；其他平台仍强制只读。
  */
 
 import { assertReadOnlyRequest } from './readonly.js';
@@ -57,6 +57,7 @@ export function buildQuery(params) {
  * @param {string|FormData|URLSearchParams} [options.body] 原始请求体（与 json 二选一）
  * @param {number} [options.timeoutMs]
  * @param {AbortSignal} [options.signal]
+ * @param {string} [options.platform] 调用方平台声明；Redmine 写请求必须传 'redmine'
  * @param {'json'|'text'|'none'} [options.expect] 期望的响应解析方式，默认 json
  * @param {boolean} [options.allowEmpty] 2xx 但响应体为空时返回 null 而不是报错
  * @returns {Promise<{status:number, headers:Headers, data:any, text:string}>}
@@ -69,12 +70,13 @@ export async function request(url, options = {}) {
     body,
     timeoutMs = 30000,
     signal,
+    platform,
     expect = 'json',
     allowEmpty = false,
   } = options;
 
-  // 强制只读：任何会修改状态的请求在发出前就失败关闭（无开关）。
-  assertReadOnlyRequest(method, url);
+  // 写入策略：没有 platform='redmine' 声明的写请求、以及所有非白名单端点都会在发出前失败关闭。
+  assertReadOnlyRequest(method, url, { platform });
 
   const init = {
     method,

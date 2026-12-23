@@ -1,7 +1,8 @@
 /**
  * Redmine 平台工具（owner: 平台实现 A）。
  *
- * 工具名固定为 `office_redmine`，只读：项目 / issue / wiki / 工时 / 全局搜索。
+ * 工具名固定为 `office_redmine`：项目 / issue / wiki / 工时 / 搜索读取，以及
+ * 受控的工单、评论、工时、Wiki、附件、关联与检查清单写入（RedDesk 写能力对齐）。
  * 认证方式：请求头 `X-Redmine-API-Key`。
  *
  * 实测坑位（见 docs/CONTRACT.md 与 productivity/redmine-access skill）：
@@ -11,13 +12,17 @@
  * - 工时区间用 Redmine 的 `spent_on=><from|to` 语法。
  */
 
+import { readFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { officeTool, dispatch, result, pick, formatTime } from '../lib/format.js';
 import { request, buildQuery, truncate, OfficeHttpError } from '../lib/http.js';
 
 /** Redmine 单页最大条数。 */
 const MAX_LIMIT = 100;
-/** wiki 正文最多回传字符数，避免工具结果膨胀。 */
+/** wiki 正文默认回传字符数，避免工具结果膨胀。 */
 const WIKI_TEXT_LIMIT = 8000;
+/** wiki full=true 时的正文上限（编辑表单用）。 */
+const WIKI_TEXT_LIMIT_FULL = 500000;
 /** my_issues / my_updates 单页最多条数（会额外拉取讨论，保持克制）。 */
 const MY_LIMIT_MAX = 50;
 /** include_notes 时最多为多少条 issue 拉取讨论。 */
@@ -28,6 +33,19 @@ const WEEK_RANGE_MAX_DAYS = 31;
 const WEEK_MAX_ENTRIES = 500;
 /** 批量补全工时 issue 标题时每次查询的 issue 数。 */
 const WEEK_ISSUE_BATCH = 50;
+/** 附件上传上限（与 RedDesk 对齐）。 */
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+/** 支持的工单关联类型。 */
+const RELATION_TYPES = new Set([
+  'relates', 'duplicates', 'duplicated', 'blocks', 'blocked',
+  'precedes', 'follows', 'copied_to', 'copied_from',
+]);
+/** Redmine 写 action 集合：用于并发安全与调用卡片类型判断。 */
+const REDMINE_WRITE_ACTIONS = new Set([
+  'issue_create', 'issue_update', 'issue_comment',
+  'time_entry_create', 'time_entry_update', 'time_entry_delete',
+  'wiki_update', 'attachment_upload', 'relation_create', 'checklist_toggle',
+]);
 /** 我的问题角色标签：assigned=指派给我、watched=我关注、reported=我报告的问题（author_id=me）。 */
 const MY_ROLE_LABELS = { assigned: '指派给我', watched: '我关注', reported: '我报告的问题' };
 const MY_ROLES = ['assigned', 'watched', 'reported'];
@@ -312,6 +330,156 @@ function roundHours(value) {
   return Math.round((Number(value) || 0) * 100) / 100;
 }
 
+/** 本地日期 YYYY-MM-DD。 */
+function localTodayDate(now = new Date()) {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}
+
+/**
+ * 解析工时文本：1.5、1:30、2 h、1.5小时；返回 0～1000 的两位小数。
+ * @param {any} raw
+ * @returns {number}
+ */
+function parseHoursInput(raw) {
+  let text = String(raw ?? '').trim();
+  text = text.replace(/(小时|h)$/i, '').trim();
+  if (text === '') throw new Error('[redmine] 请输入工时，如 1.5 或 1:30');
+  let hours;
+  if (text.includes(':')) {
+    const parts = text.split(':');
+    if (parts.length !== 2) throw new Error('[redmine] 时间格式应为 H:MM，如 1:30');
+    const h = Number(parts[0].trim());
+    const m = Number(parts[1].trim());
+    if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || m < 0 || m >= 60) {
+      throw new Error('[redmine] 时间格式应为 H:MM（分钟 0～59），如 1:30');
+    }
+    hours = h + m / 60;
+  } else {
+    hours = Number(text);
+    if (!Number.isFinite(hours)) throw new Error('[redmine] 请输入有效工时数字，如 1.5 或 1:30');
+  }
+  if (hours <= 0 || hours > 1000) throw new Error('[redmine] 工时必须大于 0 且不超过 1000 小时');
+  return roundHours(hours);
+}
+
+/** 必填正整数解析。 */
+function requirePositiveInt(value, field) {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num <= 0) throw new Error(`[redmine] ${field} 必须是正整数`);
+  return num;
+}
+
+/**
+ * 可选正整数：0/空 返回 null（调用方决定是否清空）；非数字报错。
+ * @param {any} value
+ * @param {string} field
+ * @param {{allowMe?: boolean}} [options]
+ * @returns {number|string|null}
+ */
+function optionalId(value, field, options = {}) {
+  const text = String(value ?? '').trim();
+  if (text === '') return null;
+  if (options.allowMe === true && text.toLowerCase() === 'me') return 'me';
+  if (text === '0') return null;
+  const num = Number(text);
+  if (!Number.isInteger(num) || num <= 0) throw new Error(`[redmine] ${field} 必须是正整数、me（仅指派人）或 0 表示清空`);
+  return num;
+}
+
+/** 可选数字（用于预估工时）。 */
+function optionalNumber(value, field, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
+  if (value === undefined) return undefined;
+  const text = String(value ?? '').trim();
+  if (text === '') return null;
+  const num = Number(text);
+  if (!Number.isFinite(num) || num < min || num > max) throw new Error(`[redmine] ${field} 数值超出范围`);
+  return num;
+}
+
+/** 可选百分比（0～100 整数）。 */
+function optionalPercent(value, field) {
+  if (value === undefined) return undefined;
+  const text = String(value ?? '').trim();
+  if (text === '') return null;
+  const num = Number(text);
+  if (!Number.isInteger(num) || num < 0 || num > 100) throw new Error(`[redmine] ${field} 必须是 0～100 的整数`);
+  return num;
+}
+
+/** 可选日期文本；空串表示清空（仅用于可清空字段）。 */
+function optionalDate(value, field) {
+  if (value === undefined) return undefined;
+  const text = String(value ?? '').trim();
+  if (text === '') return null;
+  parseDateOnly(text, field);
+  return text;
+}
+
+/**
+ * 把上传 token 参数归一化为 Redmine uploads 数组。
+ * @param {any} value
+ * @returns {Array<{token:string, filename:string, content_type?:string}>|undefined}
+ */
+function normalizeUploads(value) {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) throw new Error('[redmine] uploads 必须是数组');
+  return value.map((item) => {
+    if (item === null || typeof item !== 'object') throw new Error('[redmine] uploads 元素应为 {token, filename}');
+    const token = String(item.token ?? '').trim();
+    const filename = String(item.filename ?? '').trim();
+    if (token === '' || filename === '') throw new Error('[redmine] uploads 需要 token 和 filename（先调用 attachment_upload）');
+    const out = { token, filename };
+    const contentType = String(item.content_type ?? item.contentType ?? '').trim();
+    if (contentType !== '') out.content_type = contentType;
+    return out;
+  });
+}
+
+/**
+ * 把自定义字段对象/数组归一化为 Redmine 数组格式：[{id, value}]。
+ * 支持 {"37":"高"}、[{"id":37,"value":"高"}] 或对应 JSON 字符串。
+ * @param {any} value
+ * @returns {Array<{id:number, value:any}>|undefined}
+ */
+function normalizeCustomFields(value) {
+  if (value === undefined || value === null) return undefined;
+  let raw = value;
+  if (typeof raw === 'string') {
+    if (raw.trim() === '') return undefined;
+    try { raw = JSON.parse(raw); } catch { throw new Error('[redmine] custom_fields 不是合法 JSON'); }
+  }
+  const out = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (item === null || typeof item !== 'object') throw new Error('[redmine] custom_fields 元素应为 {id,value}');
+      const id = Number(item.id);
+      if (!Number.isInteger(id) || id <= 0) throw new Error('[redmine] custom_fields.id 必须是正整数');
+      out.push({ id, value: item.value });
+    }
+    return out;
+  }
+  if (typeof raw === 'object') {
+    for (const [key, valueItem] of Object.entries(raw)) {
+      const id = Number(key);
+      if (!Number.isInteger(id) || id <= 0) throw new Error('[redmine] custom_fields 的键必须是数字 id');
+      out.push({ id, value: valueItem });
+    }
+    return out;
+  }
+  throw new Error('[redmine] custom_fields 应为对象或数组');
+}
+
+/** 简单按扩展名推断附件类型；无法判断时交由 Redmine 处理。 */
+function inferContentType(filename) {
+  const ext = String(filename ?? '').toLowerCase().split('.').pop();
+  const map = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+    pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
+    json: 'application/json', zip: 'application/zip', log: 'text/plain', mp4: 'video/mp4',
+  };
+  return map[ext] ?? 'application/octet-stream';
+}
+
 /**
  * 把 Redmine 的 {id, name} 引用对象转成可读文本。
  * @param {any} value
@@ -378,17 +546,96 @@ export function createRedmineTools(config) {
    * @param {Record<string, any>} [options.query]
    * @returns {Promise<any>}
    */
-  async function getJson(instance, path, { signal, query } = {}) {
+  function assertConfigured(instance) {
     if (!instance.baseUrl || !instance.apiKey) {
       throw new Error(
         '[redmine] 尚未配置登录凭据（baseUrl/apiKey）。请在办公看板的“初始化/凭据设置”中填写；'
         + '或在插件 config.redmine / 环境变量 OFFICE_REDMINE_API_KEY 中提供。',
       );
     }
+  }
+
+  function redmineHeaders(instance, extra = {}) {
+    return { 'X-Redmine-API-Key': instance.apiKey, Accept: 'application/json', ...extra };
+  }
+
+  async function getJson(instance, path, { signal, query } = {}) {
+    assertConfigured(instance);
     const url = `${instance.baseUrl}${path}${buildQuery(query ?? {})}`;
-    const headers = { 'X-Redmine-API-Key': instance.apiKey, Accept: 'application/json' };
-    const { data } = await request(url, { headers, signal, timeoutMs: 45000 });
+    const { data } = await request(url, {
+      headers: redmineHeaders(instance), signal, timeoutMs: 45000, platform: 'redmine',
+    });
     return data;
+  }
+
+  /**
+   * 发 Redmine JSON 写请求。所有写请求都会声明 platform='redmine'，并通过传输层白名单。
+   * @param {{baseUrl:string, apiKey:string}} instance
+   * @param {'POST'|'PUT'|'DELETE'} method
+   * @param {string} path
+   * @param {any} [payload]
+   * @param {{signal?:AbortSignal, query?:Record<string,any>, timeoutMs?:number}} [options]
+   */
+  async function sendJson(instance, method, path, payload, { signal, query, timeoutMs = 45000 } = {}) {
+    assertConfigured(instance);
+    const url = `${instance.baseUrl}${path}${buildQuery(query ?? {})}`;
+    const { data, status } = await request(url, {
+      method,
+      headers: redmineHeaders(instance),
+      json: payload,
+      signal,
+      timeoutMs,
+      platform: 'redmine',
+      allowEmpty: true,
+    });
+    return { data, status };
+  }
+
+  /**
+   * 发 x-www-form-urlencoded 写请求（检查清单插件兼容端点用）。
+   */
+  async function sendForm(instance, method, path, form, { signal, timeoutMs = 30000 } = {}) {
+    assertConfigured(instance);
+    const url = `${instance.baseUrl}${path}`;
+    const { data, status } = await request(url, {
+      method,
+      headers: redmineHeaders(instance, { 'Content-Type': 'application/x-www-form-urlencoded' }),
+      body: form,
+      signal,
+      timeoutMs,
+      platform: 'redmine',
+      allowEmpty: true,
+    });
+    return { data, status };
+  }
+
+  /**
+   * 上传原始二进制附件（Redmine /uploads.json 接收 octet-stream）。
+   */
+  async function sendBinary(instance, path, buffer, { query, signal, timeoutMs = 120000 } = {}) {
+    assertConfigured(instance);
+    const url = `${instance.baseUrl}${path}${buildQuery(query ?? {})}`;
+    const { data, status } = await request(url, {
+      method: 'POST',
+      headers: redmineHeaders(instance, { 'Content-Type': 'application/octet-stream' }),
+      body: buffer,
+      signal,
+      timeoutMs,
+      platform: 'redmine',
+      allowEmpty: true,
+    });
+    return { data, status };
+  }
+
+  /** 读取检查清单；插件不存在/无权限时当作空列表。 */
+  async function fetchChecklists(instance, issueId, signal) {
+    try {
+      const data = await getJson(instance, `/issues/${issueId}/checklists.json`, { signal });
+      return Array.isArray(data?.checklists) ? data.checklists : [];
+    } catch (error) {
+      if (error instanceof OfficeHttpError && [403, 404, 405].includes(error.status)) return [];
+      throw error;
+    }
   }
 
   /**
@@ -545,18 +792,28 @@ export function createRedmineTools(config) {
     if (!Number.isInteger(issueId) || issueId <= 0) {
       throw new Error('[redmine] issue action 需要 issue_id（正整数）');
     }
-    // 单独请求 issue 与 journals：某些 Redmine 对 include 参数较慢，失败时降级为不带 journals。
+    const full = args?.full === true;
+    // 编辑表单需要更多字段；普通读取保持精简。旧实例不支持某些 include 时逐级降级。
     let data;
     try {
       data = await getJson(inst, `/issues/${issueId}.json`, {
         signal: ctx?.signal,
-        query: { include: 'journals' },
+        query: { include: 'journals,attachments,relations,children,watchers,allowed_statuses' },
       });
     } catch (error) {
       if (!(error instanceof OfficeHttpError) || ![400, 404, 422].includes(error.status)) throw error;
-      data = await getJson(inst, `/issues/${issueId}.json`, { signal: ctx?.signal });
+      try {
+        data = await getJson(inst, `/issues/${issueId}.json`, {
+          signal: ctx?.signal,
+          query: { include: 'journals' },
+        });
+      } catch (fallbackError) {
+        if (!(fallbackError instanceof OfficeHttpError) || ![400, 404, 422].includes(fallbackError.status)) throw fallbackError;
+        data = await getJson(inst, `/issues/${issueId}.json`, { signal: ctx?.signal });
+      }
     }
     const detail = data?.issue ?? {};
+    const checklists = await fetchChecklists(inst, issueId, ctx?.signal).catch(() => []);
     const journals = Array.isArray(detail.journals) ? detail.journals : [];
     const notes = journals
       .filter((journal) => typeof journal?.notes === 'string' && journal.notes.trim() !== '')
@@ -568,6 +825,8 @@ export function createRedmineTools(config) {
         notes: truncate(journal.notes, 500),
       }));
     const description = typeof detail.description === 'string' ? detail.description : '';
+    const descriptionLimit = full ? 50000 : 4000;
+    const descriptionTruncated = description.length > descriptionLimit;
     const fields = pick(detail, {
       id: null,
       subject: null,
@@ -582,6 +841,28 @@ export function createRedmineTools(config) {
       closed_on: null,
       is_private: null,
     });
+    const attachments = (Array.isArray(detail.attachments) ? detail.attachments : []).map((file) => ({
+      id: file.id, filename: file.filename, filesize: file.filesize,
+      content_type: file.content_type, created_on: file.created_on, author: refName(file.author),
+    }));
+    const relations = (Array.isArray(detail.relations) ? detail.relations : []).map((relation) => ({
+      id: relation.id, issue_id: relation.issue_id, issue_to_id: relation.issue_to_id,
+      relation_type: relation.relation_type,
+    }));
+    const children = (Array.isArray(detail.children) ? detail.children : []).map((child) => ({
+      id: child.id, subject: child.subject,
+      tracker: child.tracker?.name, status: child.status?.name,
+    }));
+    const allowedStatuses = (Array.isArray(detail.allowed_statuses) ? detail.allowed_statuses : [])
+      .filter((item) => item && Number.isInteger(item.id))
+      .map((item) => ({ id: item.id, name: String(item.name ?? '') }));
+    const customFields = (Array.isArray(detail.custom_fields) ? detail.custom_fields : []).map((field) => ({
+      id: field.id, name: field.name, multiple: field.multiple === true, value: field.value,
+    }));
+    const normalizedChecklists = (Array.isArray(checklists) ? checklists : []).map((item) => ({
+      id: item.id, subject: item.subject, is_done: item.is_done === true,
+      position: item.position, is_section: item.is_section === true,
+    }));
     const items = [{
       ...fields,
       instance: inst.name,
@@ -589,14 +870,31 @@ export function createRedmineTools(config) {
       project: detail.project?.name,
       project_id: detail.project?.id,
       tracker: detail.tracker?.name,
+      tracker_id: detail.tracker?.id,
       status: detail.status?.name,
       status_id: detail.status?.id,
       is_closed: detail.status?.is_closed,
       priority: detail.priority?.name,
+      priority_id: detail.priority?.id,
       author: detail.author?.name,
+      author_id: detail.author?.id,
       assigned_to: detail.assigned_to?.name,
+      assigned_to_id: detail.assigned_to?.id,
+      category: detail.category?.name,
+      category_id: detail.category?.id,
+      parent_id: detail.parent?.id,
       fixed_version: detail.fixed_version?.name,
-      description: truncate(description, 4000),
+      fixed_version_id: detail.fixed_version?.id,
+      description: truncate(description, descriptionLimit),
+      description_full: full ? description : undefined,
+      description_truncated: descriptionTruncated,
+      description_length: description.length,
+      custom_fields: customFields,
+      attachments,
+      relations,
+      children,
+      allowed_statuses: allowedStatuses,
+      checklists: normalizedChecklists,
       journals_count: journals.length,
       notes,
     }];
@@ -605,7 +903,7 @@ export function createRedmineTools(config) {
       `- 项目=${detail.project?.name ?? '?'} 跟踪=${detail.tracker?.name ?? '?'} 优先级=${detail.priority?.name ?? '?'}`,
       `- 作者=${detail.author?.name ?? '?'} 指派=${detail.assigned_to?.name ?? '未指派'} 进度=${detail.done_ratio ?? 0}%`,
       `- 创建=${formatTime(detail.created_on) ?? '-'} 更新=${formatTime(detail.updated_on) ?? '-'} 关闭=${formatTime(detail.closed_on) ?? '-'}`,
-      `- 评论 ${journals.length} 条${notes.length > 0 ? `（最近 ${notes.length} 条附后）` : ''}`,
+      `- 评论 ${journals.length} 条${notes.length > 0 ? `（最近 ${notes.length} 条附后）` : ''} / 附件 ${attachments.length} / 关联 ${relations.length} / 子任务 ${children.length} / 检查项 ${normalizedChecklists.length}`,
     ];
     if (description !== '') {
       lines.push('', '描述：', truncate(description, 3000));
@@ -616,11 +914,14 @@ export function createRedmineTools(config) {
         lines.push(`- ${formatTime(note.created_on) ?? '-'} ${note.user ?? '?'}：${note.notes.replace(/\s+/g, ' ')}`);
       }
     }
+    const noteParts = [];
+    if (descriptionTruncated) noteParts.push(`描述已截断为 ${descriptionLimit} 字符（原文 ${description.length} 字符）；编辑长描述请直接到 Redmine 操作或使用 full 读取。`);
+    if (full) noteParts.push('full=true：返回写入表单所需的 ID、完整描述（上限 50000 字符）、关联、附件与检查项。');
     return result('redmine', 'issue', {
       summary: `#${detail.id ?? issueId} ${truncate(String(detail.subject ?? ''), 60)}`,
       lines,
       items,
-      note: description.length > 4000 ? `描述已截断为 4000 字符（原文 ${description.length} 字符）。` : undefined,
+      note: noteParts.length > 0 ? noteParts.join('；') : undefined,
     });
   }
 
@@ -636,6 +937,7 @@ export function createRedmineTools(config) {
       throw new Error('[redmine] wiki action 需要 project（项目 identifier，如 auto、dbackup2）');
     }
     const page = String(args?.wiki_page ?? '').trim();
+    const full = args?.full === true;
     const projectSegment = encodeURIComponent(project);
     if (page === '') {
       const data = await getJson(inst, `/projects/${projectSegment}/wiki/index.json`, { signal: ctx?.signal });
@@ -665,13 +967,18 @@ export function createRedmineTools(config) {
     const wikiPage = data?.wiki_page ?? {};
     const text = typeof wikiPage.text === 'string' ? wikiPage.text : '';
     const parent = wikiPage.parent?.title;
+    const textLimit = full ? WIKI_TEXT_LIMIT_FULL : WIKI_TEXT_LIMIT;
+    const textTruncated = text.length > textLimit;
+    const noteParts = [];
+    if (textTruncated) noteParts.push(`正文已截断为 ${textLimit} 字符（原文 ${text.length} 字符）；编辑长正文请使用 full=true 或到 Redmine 操作。`);
+    if (full) noteParts.push('full=true：返回编辑表单所需的完整正文（上限 500000 字符）与版本号。');
     return result('redmine', 'wiki', {
       summary: `${project} / ${wikiPage.title ?? page}（v${wikiPage.version ?? '?'}）`,
       lines: [
         `- 标题=${wikiPage.title ?? page}${parent ? ` 父=${parent}` : ''} 版本=${wikiPage.version ?? '?'}`,
         `- 作者=${wikiPage.author?.name ?? '?'} 创建=${formatTime(wikiPage.created_on) ?? '-'} 更新=${formatTime(wikiPage.updated_on) ?? '-'}`,
         '',
-        truncate(text, WIKI_TEXT_LIMIT),
+        truncate(text, Math.min(textLimit, 3000)),
       ],
       items: [{
         instance: inst.name,
@@ -681,12 +988,12 @@ export function createRedmineTools(config) {
         author: wikiPage.author?.name,
         created_on: wikiPage.created_on,
         updated_on: wikiPage.updated_on,
-        text: truncate(text, WIKI_TEXT_LIMIT),
+        text: truncate(text, textLimit),
+        ...(full ? { text_full: text } : {}),
         text_length: text.length,
+        text_truncated: textTruncated,
       }],
-      note: text.length > WIKI_TEXT_LIMIT
-        ? `正文已截断为 ${WIKI_TEXT_LIMIT} 字符（原文 ${text.length} 字符）。`
-        : undefined,
+      note: noteParts.length > 0 ? noteParts.join('；') : undefined,
     });
   }
 
@@ -725,6 +1032,7 @@ export function createRedmineTools(config) {
       issue_id: entry.issue?.id,
       user: entry.user?.name,
       activity: entry.activity?.name,
+      activity_id: entry.activity?.id,
       hours: entry.hours,
       comments: entry.comments || undefined,
       spent_on: entry.spent_on,
@@ -823,6 +1131,7 @@ export function createRedmineTools(config) {
           issue_url: issueId ? `${inst.baseUrl}/issues/${issueId}` : undefined,
           user: entry.user?.name,
           activity: entry.activity?.name,
+          activity_id: entry.activity?.id,
           hours: Number(entry.hours) || 0,
           comments: typeof entry.comments === 'string' && entry.comments.trim() !== ''
             ? truncate(entry.comments, 500)
@@ -1371,27 +1680,577 @@ export function createRedmineTools(config) {
     });
   }
 
+  /**
+   * 写操作选项：项目、跟踪器、状态、优先级、工时活动，以及指定项目的
+   * 版本/类别/成员/自定义字段定义。供看板写表单与模型查询 id 使用。
+   */
+  async function writeOptions(args, ctx, inst) {
+    const projectRef = args?.project_id ?? args?.project;
+    const projectId = projectRef === undefined || projectRef === null ? '' : String(projectRef).trim();
+    const failures = [];
+    const getSafe = async (path, label, query) => {
+      try {
+        return await getJson(inst, path, { signal: ctx?.signal, query });
+      } catch (error) {
+        failures.push(`[${inst.name}] ${label}：${truncate(String(error?.message ?? error), 140)}`);
+        return null;
+      }
+    };
+    const compactRefs = (list) => (Array.isArray(list) ? list : [])
+      .filter((item) => item && Number.isInteger(item.id))
+      .map((item) => ({
+        id: item.id,
+        name: String(item.name ?? ''),
+        ...(item.is_closed !== undefined ? { is_closed: item.is_closed === true } : {}),
+      }));
+    const [projectsData, statusesData, prioritiesData, activitiesData, trackersData] = await Promise.all([
+      getSafe('/projects.json', '项目列表', { limit: MAX_LIMIT, offset: 0 }),
+      getSafe('/issue_statuses.json', '状态列表'),
+      getSafe('/enumerations/issue_priorities.json', '优先级列表'),
+      getSafe('/enumerations/time_entry_activities.json', '工时活动列表'),
+      getSafe('/trackers.json', '跟踪器列表'),
+    ]);
+    const projects = (Array.isArray(projectsData?.projects) ? projectsData.projects : [])
+      .filter((project) => project && Number.isInteger(project.id))
+      .map((project) => ({ id: project.id, name: String(project.name ?? ''), identifier: String(project.identifier ?? '') }));
+    const trackers = compactRefs(trackersData?.trackers);
+    const statuses = compactRefs(statusesData?.issue_statuses);
+    const priorities = compactRefs(prioritiesData?.issue_priorities);
+    const activities = compactRefs(activitiesData?.time_entry_activities);
+    let projectMeta = null;
+    if (projectId !== '') {
+      const encoded = encodeURIComponent(projectId);
+      const [projectData, versionsData] = await Promise.all([
+        getSafe(`/projects/${encoded}.json`, '项目详情', { include: 'trackers,issue_categories,issue_custom_fields' }),
+        getSafe(`/projects/${encoded}/versions.json`, '项目版本列表', { limit: MAX_LIMIT }),
+      ]);
+      const project = projectData?.project ?? {};
+      const members = [];
+      const seenMembers = new Set();
+      let offset = 0;
+      let totalMembers;
+      while (offset < 500) {
+        const data = await getSafe(`/projects/${encoded}/memberships.json`, '项目成员列表', { limit: MAX_LIMIT, offset });
+        if (data === null) break;
+        const list = Array.isArray(data.memberships) ? data.memberships : [];
+        for (const membership of list) {
+          if (membership?.user?.id && !seenMembers.has(`u:${membership.user.id}`)) {
+            seenMembers.add(`u:${membership.user.id}`);
+            members.push({ id: membership.user.id, name: String(membership.user.name ?? ''), type: 'user' });
+          }
+          if (membership?.group?.id && !seenMembers.has(`g:${membership.group.id}`)) {
+            seenMembers.add(`g:${membership.group.id}`);
+            members.push({ id: membership.group.id, name: String(membership.group.name ?? ''), type: 'group' });
+          }
+        }
+        offset += list.length;
+        if (Number.isInteger(data.total_count)) totalMembers = data.total_count;
+        if (list.length === 0 || (Number.isInteger(totalMembers) && offset >= totalMembers)) break;
+      }
+      const memberTruncated = Number.isInteger(totalMembers) && members.length < totalMembers;
+      projectMeta = {
+        id: project.id ?? (Number.isFinite(Number(projectId)) ? Number(projectId) : projectId),
+        name: project.name ?? '',
+        identifier: project.identifier ?? '',
+        trackers: compactRefs(project.trackers),
+        categories: (Array.isArray(project.issue_categories) ? project.issue_categories : [])
+          .filter((item) => item && Number.isInteger(item.id))
+          .map((item) => ({ id: item.id, name: String(item.name ?? '') })),
+        versions: (Array.isArray(versionsData?.versions) ? versionsData.versions : [])
+          .filter((item) => item && Number.isInteger(item.id))
+          .map((item) => ({ id: item.id, name: String(item.name ?? ''), status: String(item.status ?? '') })),
+        members,
+        custom_fields: (Array.isArray(project.issue_custom_fields) ? project.issue_custom_fields : [])
+          .filter((item) => item && Number.isInteger(item.id))
+          .map((item) => ({ id: item.id, name: String(item.name ?? ''), multiple: item.multiple === true })),
+        members_truncated: memberTruncated,
+      };
+    }
+    const projectTotal = Number.isInteger(projectsData?.total_count) ? projectsData.total_count : undefined;
+    const noteParts = [];
+    if (Number.isInteger(projectTotal) && projectTotal > projects.length) {
+      noteParts.push(`项目列表只返回前 ${projects.length} 个（共 ${projectTotal} 个）；可直接用项目 id/identifier 写入`);
+    }
+    if (failures.length > 0) noteParts.push(`部分读取失败：${failures.join('；')}`);
+    if (projectMeta?.members_truncated) noteParts.push('项目成员超过 500 个，仅返回前 500 个');
+    const counts = {
+      projects: projects.length, trackers: trackers.length, statuses: statuses.length,
+      priorities: priorities.length, activities: activities.length,
+      ...(projectMeta ? { members: projectMeta.members.length, versions: projectMeta.versions.length, categories: projectMeta.categories.length } : {}),
+    };
+    const lines = [
+      `- 项目 ${projects.length} 个${Number.isInteger(projectTotal) ? `（共 ${projectTotal} 个）` : ''}：${projects.slice(0, 12).map((item) => `${item.id}=${item.name}`).join(' / ')}${projects.length > 12 ? ' …' : ''}`,
+      `- 跟踪器：${trackers.map((item) => `${item.id}=${item.name}`).join(' / ') || '未获取'}`,
+      `- 状态：${statuses.map((item) => `${item.id}=${item.name}${item.is_closed ? '（关闭）' : ''}`).join(' / ') || '未获取'}`,
+      `- 优先级：${priorities.map((item) => `${item.id}=${item.name}`).join(' / ') || '未获取'}`,
+      `- 工时活动：${activities.map((item) => `${item.id}=${item.name}`).join(' / ') || '未获取'}`,
+    ];
+    if (projectMeta) {
+      lines.push(`- 项目 ${projectMeta.name || projectMeta.id}：跟踪器 ${projectMeta.trackers.length} / 类别 ${projectMeta.categories.length} / 版本 ${projectMeta.versions.length} / 成员 ${projectMeta.members.length} / 自定义字段 ${projectMeta.custom_fields.length}`);
+    }
+    return result('redmine', 'write_options', {
+      summary: `写操作选项：项目 ${projects.length} / 状态 ${statuses.length} / 优先级 ${priorities.length} / 活动 ${activities.length}${projectMeta ? `；项目 ${projectMeta.name || projectMeta.id} 已加载` : ''}`,
+      lines,
+      items: projects,
+      total: projects.length,
+      counts,
+      meta: {
+        projects, trackers, statuses, priorities, activities, project: projectMeta,
+        errors: failures, project_total: projectTotal,
+      },
+      note: noteParts.length > 0 ? noteParts.join('；') : undefined,
+    });
+  }
+
+  /** 将 assigned_to_id 的 "me"/0/id 解析为具体用户 id 或 null（清空）。 */
+  async function resolveAssignedTo(inst, value, ctx) {
+    if (value === undefined) return undefined;
+    const text = String(value ?? '').trim();
+    if (text === '') return null;
+    if (text.toLowerCase() === 'me') {
+      const data = await getJson(inst, '/users/current.json', { signal: ctx?.signal });
+      const id = Number(data?.user?.id);
+      if (!Number.isInteger(id) || id <= 0) throw new Error('[redmine] 无法解析当前用户 id');
+      return id;
+    }
+    if (text === '0') return null;
+    const id = Number(text);
+    if (!Number.isInteger(id) || id <= 0) throw new Error('[redmine] assigned_to_id 必须是正整数、me 或 0（清空）');
+    return id;
+  }
+
+  async function currentIssueUpdatedOn(inst, issueId, signal) {
+    try {
+      const data = await getJson(inst, `/issues/${issueId}.json`, { signal });
+      return typeof data?.issue?.updated_on === 'string' ? data.issue.updated_on : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** 新建工单或子任务。 */
+  async function issueCreate(args, ctx, inst) {
+    const projectRef = args?.project_id ?? args?.project;
+    if (projectRef === undefined || projectRef === null || String(projectRef).trim() === '') {
+      throw new Error('[redmine] issue_create 需要 project_id（项目 id 或 identifier）');
+    }
+    const subject = String(args?.subject ?? '').trim();
+    if (subject === '') throw new Error('[redmine] issue_create 需要 subject');
+    const projectText = String(projectRef).trim();
+    const issue = {
+      project_id: /^\d+$/.test(projectText) ? Number(projectText) : projectText,
+      subject,
+    };
+    if (args?.description !== undefined) issue.description = String(args.description ?? '');
+    for (const [field, key] of [['tracker_id', 'tracker_id'], ['status_id', 'status_id'], ['priority_id', 'priority_id']]) {
+      if (args?.[field] !== undefined && String(args[field] ?? '').trim() !== '') issue[key] = requirePositiveInt(args[field], field);
+    }
+    const assignedTo = await resolveAssignedTo(inst, args?.assigned_to_id, ctx);
+    if (assignedTo !== undefined && assignedTo !== null) issue.assigned_to_id = assignedTo;
+    for (const field of ['category_id', 'fixed_version_id', 'parent_issue_id']) {
+      if (args?.[field] !== undefined && String(args[field] ?? '').trim() !== '') {
+        const id = optionalId(args[field], field);
+        if (id !== null) issue[field] = id;
+      }
+    }
+    for (const field of ['start_date', 'due_date']) {
+      const value = optionalDate(args?.[field], field);
+      if (value) issue[field] = value;
+    }
+    const estimate = optionalNumber(args?.estimated_hours, 'estimated_hours');
+    if (estimate !== undefined && estimate !== null) issue.estimated_hours = estimate;
+    const progress = optionalPercent(args?.done_ratio, 'done_ratio');
+    if (progress !== undefined && progress !== null) issue.done_ratio = progress;
+    if (args?.is_private !== undefined) issue.is_private = args.is_private === true;
+    const customFields = normalizeCustomFields(args?.custom_fields);
+    if (customFields !== undefined && customFields.length > 0) issue.custom_fields = customFields;
+    const uploads = normalizeUploads(args?.uploads);
+    if (uploads !== undefined && uploads.length > 0) issue.uploads = uploads;
+    const { data } = await sendJson(inst, 'POST', '/issues.json', { issue }, { signal: ctx?.signal });
+    const created = data?.issue;
+    if (!created || !Number.isInteger(created.id)) throw new Error('[redmine] 新建工单未返回有效 issue id');
+    const webUrl = `${inst.baseUrl}/issues/${created.id}`;
+    const item = {
+      id: created.id, instance: inst.name, web_url: webUrl,
+      subject: created.subject ?? subject,
+      project: created.project?.name, project_id: created.project?.id,
+      tracker: created.tracker?.name, tracker_id: created.tracker?.id,
+      status: created.status?.name, status_id: created.status?.id,
+      priority: created.priority?.name, priority_id: created.priority?.id,
+      assigned_to: created.assigned_to?.name, assigned_to_id: created.assigned_to?.id,
+      updated_on: created.updated_on,
+    };
+    return result('redmine', 'issue_create', {
+      summary: `已新建工单 #${created.id} ${truncate(subject, 80)}`,
+      lines: [
+        `- #${created.id} ${subject}${args?.parent_issue_id ? `（父任务 #${args.parent_issue_id}）` : ''}`,
+        `- 项目=${item.project ?? projectText} 跟踪=${item.tracker ?? '-'} 状态=${item.status ?? '-'} 优先级=${item.priority ?? '-'} 指派=${item.assigned_to ?? '未指派'}`,
+        `- 链接=${webUrl}${uploads !== undefined && uploads.length > 0 ? ` 附件 ${uploads.length} 个` : ''}`,
+      ],
+      items: [item],
+    });
+  }
+
+  /** 编辑工单 / 追加评论 / 附件；expected_updated_on 传入时做乐观锁冲突检测。 */
+  async function applyIssueUpdate(args, ctx, inst, { commentOnly = false } = {}) {
+    const issueId = requirePositiveInt(args?.issue_id ?? args?.id, 'issue_id');
+    const expected = typeof args?.expected_updated_on === 'string' ? args.expected_updated_on.trim() : '';
+    if (!commentOnly && expected !== '') {
+      const latest = await getJson(inst, `/issues/${issueId}.json`, { signal: ctx?.signal });
+      const actual = latest?.issue?.updated_on;
+      if (typeof actual === 'string' && actual !== expected) {
+        const error = new Error(`[redmine] 工单 #${issueId} 已被其他人更新（期望 updated_on=${expected}，实际=${actual}）；请刷新后再提交`);
+        error.code = 'CONFLICT';
+        throw error;
+      }
+    }
+    const uploads = normalizeUploads(args?.uploads);
+    const notes = typeof args?.notes === 'string' ? args.notes : '';
+    const hasNotes = notes.trim() !== '';
+    if (commentOnly) {
+      if (!hasNotes && (uploads === undefined || uploads.length === 0)) {
+        throw new Error('[redmine] issue_comment 需要 notes 或 uploads（附件）');
+      }
+      const issuePayload = {};
+      if (hasNotes) issuePayload.notes = notes;
+      if (args?.private_notes === true) issuePayload.private_notes = true;
+      if (uploads !== undefined && uploads.length > 0) issuePayload.uploads = uploads;
+      await sendJson(inst, 'PUT', `/issues/${issueId}.json`, { issue: issuePayload }, { signal: ctx?.signal });
+      const updatedOn = await currentIssueUpdatedOn(inst, issueId, ctx?.signal);
+      return result('redmine', 'issue_comment', {
+        summary: `已评论工单 #${issueId}${uploads !== undefined && uploads.length > 0 ? `（附件 ${uploads.length} 个）` : ''}`,
+        lines: [
+          `- 工单=#${issueId}${hasNotes ? ` 评论=${truncate(notes.replace(/\s+/g, ' '), 160)}` : ' 仅附件'}`,
+          `- ${args?.private_notes === true ? '私密评论' : '公开评论'}${uploads !== undefined && uploads.length > 0 ? `，附件 ${uploads.length} 个` : ''}`,
+          ...(updatedOn ? [`- updated_on=${updatedOn}`] : []),
+        ],
+        items: [{ issue_id: issueId, instance: inst.name, updated_on: updatedOn, uploads: uploads?.length ?? 0 }],
+      });
+    }
+    const issuePayload = {};
+    const has = (key) => Object.prototype.hasOwnProperty.call(args ?? {}, key) && args?.[key] !== undefined;
+    if (has('subject')) {
+      const subject = String(args.subject ?? '').trim();
+      if (subject === '') throw new Error('[redmine] subject 不能为空');
+      issuePayload.subject = subject;
+    }
+    if (has('description')) issuePayload.description = String(args.description ?? '');
+    if (has('tracker_id') && String(args.tracker_id ?? '').trim() !== '') {
+      issuePayload.tracker_id = requirePositiveInt(args.tracker_id, 'tracker_id');
+    }
+    if (has('status_id') && String(args.status_id ?? '').trim() !== '') {
+      issuePayload.status_id = requirePositiveInt(args.status_id, 'status_id');
+    }
+    if (has('priority_id') && String(args.priority_id ?? '').trim() !== '') {
+      issuePayload.priority_id = requirePositiveInt(args.priority_id, 'priority_id');
+    }
+    if (has('assigned_to_id')) {
+      const assignedTo = await resolveAssignedTo(inst, args.assigned_to_id, ctx);
+      issuePayload.assigned_to_id = assignedTo === null ? '' : assignedTo;
+    }
+    for (const field of ['fixed_version_id', 'category_id', 'parent_issue_id']) {
+      if (!has(field)) continue;
+      const id = optionalId(args[field], field);
+      issuePayload[field] = id === null ? '' : id;
+    }
+    if (has('done_ratio') && String(args.done_ratio ?? '').trim() !== '') {
+      const progress = optionalPercent(args.done_ratio, 'done_ratio');
+      if (progress !== null) issuePayload.done_ratio = progress;
+    }
+    for (const field of ['start_date', 'due_date']) {
+      if (!has(field)) continue;
+      const value = optionalDate(args[field], field);
+      issuePayload[field] = value === null ? '' : value;
+    }
+    if (has('estimated_hours')) {
+      const estimate = optionalNumber(args.estimated_hours, 'estimated_hours');
+      issuePayload.estimated_hours = estimate === null ? '' : estimate;
+    }
+    if (has('is_private')) issuePayload.is_private = args.is_private === true;
+    const customFields = normalizeCustomFields(args?.custom_fields);
+    if (customFields !== undefined) issuePayload.custom_fields = customFields;
+    if (hasNotes) issuePayload.notes = notes;
+    if (args?.private_notes === true) issuePayload.private_notes = true;
+    if (uploads !== undefined && uploads.length > 0) issuePayload.uploads = uploads;
+    if (Object.keys(issuePayload).length === 0) throw new Error('[redmine] 没有需要保存的变更');
+    await sendJson(inst, 'PUT', `/issues/${issueId}.json`, { issue: issuePayload }, { signal: ctx?.signal });
+    const updatedOn = await currentIssueUpdatedOn(inst, issueId, ctx?.signal);
+    const changed = Object.keys(issuePayload).filter((key) => !['notes', 'private_notes', 'uploads'].includes(key));
+    return result('redmine', 'issue_update', {
+      summary: `已更新工单 #${issueId}`,
+      lines: [
+        `- 工单=#${issueId}${changed.length > 0 ? ` 字段=${changed.join(', ')}` : ''}${hasNotes || (uploads !== undefined && uploads.length > 0) ? '（含评论/附件）' : ''}`,
+        ...(updatedOn ? [`- updated_on=${updatedOn}`] : []),
+        `- 链接=${inst.baseUrl}/issues/${issueId}`,
+      ],
+      items: [{ issue_id: issueId, instance: inst.name, updated_on: updatedOn, fields: changed, uploads: uploads?.length ?? 0 }],
+    });
+  }
+
+  async function issueUpdate(args, ctx, inst) {
+    return applyIssueUpdate(args, ctx, inst);
+  }
+
+  async function issueComment(args, ctx, inst) {
+    return applyIssueUpdate(args, ctx, inst, { commentOnly: true });
+  }
+
+  /** 登记工时。 */
+  async function timeEntryCreate(args, ctx, inst) {
+    const hours = parseHoursInput(args?.hours);
+    const activityId = requirePositiveInt(args?.activity_id, 'activity_id');
+    const issueNumber = args?.issue_id === undefined || args?.issue_id === null || String(args.issue_id).trim() === ''
+      ? null
+      : optionalId(args.issue_id, 'issue_id');
+    const projectNumber = args?.project_id === undefined || args?.project_id === null || String(args.project_id).trim() === ''
+      ? null
+      : optionalId(args.project_id, 'project_id');
+    if (issueNumber === null && projectNumber === null) throw new Error('[redmine] 登记工时需要 issue_id 或 project_id');
+    if (projectNumber === 'me') throw new Error('[redmine] project_id 不能为 me');
+    const spentOn = optionalDate(args?.spent_on, 'spent_on') || localTodayDate();
+    const entry = { hours, activity_id: activityId, spent_on: spentOn };
+    if (issueNumber !== null) entry.issue_id = issueNumber;
+    else entry.project_id = projectNumber;
+    if (typeof args?.comments === 'string' && args.comments.trim() !== '') entry.comments = args.comments.trim();
+    const { data } = await sendJson(inst, 'POST', '/time_entries.json', { time_entry: entry }, { signal: ctx?.signal });
+    const created = data?.time_entry;
+    if (!created || !Number.isInteger(created.id)) throw new Error('[redmine] 登记工时未返回有效记录 id');
+    return result('redmine', 'time_entry_create', {
+      summary: `已登记工时 ${hours} h（${spentOn}）`,
+      lines: [
+        `- 工时记录 #${created.id}：${hours} h / ${spentOn} / 活动=${created.activity?.name ?? activityId}${issueNumber !== null ? ` / 工单=#${issueNumber}` : ` / 项目=${created.project?.name ?? projectNumber}`}`,
+        `- ${args?.comments ? '备注=' + truncate(String(args.comments), 160) : '无备注'}`,
+      ],
+      items: [{
+        id: created.id, instance: inst.name, hours, spent_on: spentOn,
+        issue_id: created.issue?.id ?? (issueNumber ?? undefined),
+        project: created.project?.name, activity: created.activity?.name, activity_id: created.activity?.id ?? activityId,
+        comments: created.comments ?? args?.comments,
+      }],
+    });
+  }
+
+  /** 编辑工时。 */
+  async function timeEntryUpdate(args, ctx, inst) {
+    const id = requirePositiveInt(args?.id ?? args?.time_entry_id, 'id');
+    const hours = parseHoursInput(args?.hours);
+    const activityId = requirePositiveInt(args?.activity_id, 'activity_id');
+    const entry = { hours, activity_id: activityId };
+    if (args?.issue_id !== undefined) {
+      const issueNumber = optionalId(args.issue_id, 'issue_id');
+      // 0/空表示解除工单关联；只给 project_id 时按项目工时更新。
+      entry.issue_id = issueNumber === null ? '' : issueNumber;
+    }
+    if ((args?.issue_id === undefined || entry.issue_id === '') && args?.project_id !== undefined) {
+      const projectNumber = optionalId(args.project_id, 'project_id');
+      if (projectNumber !== null && projectNumber !== 'me') entry.project_id = projectNumber;
+    }
+    if (args?.spent_on !== undefined) {
+      const spentOn = optionalDate(args.spent_on, 'spent_on');
+      if (spentOn) entry.spent_on = spentOn;
+    }
+    if (args?.comments !== undefined) entry.comments = String(args.comments ?? '').trim();
+    await sendJson(inst, 'PUT', `/time_entries/${id}.json`, { time_entry: entry }, { signal: ctx?.signal });
+    return result('redmine', 'time_entry_update', {
+      summary: `已更新工时记录 #${id} 为 ${hours} h`,
+      lines: [`- 工时记录 #${id}：${hours} h / 活动=${activityId}${args?.spent_on ? ` / ${args.spent_on}` : ''}`],
+      items: [{ id, instance: inst.name, hours, activity_id: activityId, spent_on: args?.spent_on, comments: args?.comments }],
+    });
+  }
+
+  /** 删除工时。 */
+  async function timeEntryDelete(args, ctx, inst) {
+    const id = requirePositiveInt(args?.id ?? args?.time_entry_id, 'id');
+    await sendJson(inst, 'DELETE', `/time_entries/${id}.json`, undefined, { signal: ctx?.signal });
+    return result('redmine', 'time_entry_delete', {
+      summary: `已删除工时记录 #${id}`,
+      lines: [`- 已删除工时记录 #${id}`],
+      items: [{ id, instance: inst.name, deleted: true }],
+    });
+  }
+
+  /** 上传附件，返回 Redmine upload token（不直接附加到工单/Wiki）。 */
+  async function attachmentUpload(args, ctx, inst) {
+    const pathValue = typeof args?.file_path === 'string' ? args.file_path.trim() : '';
+    const base64Value = args?.content_base64 ?? args?.content;
+    if (pathValue !== '' && base64Value !== undefined) throw new Error('[redmine] file_path 与 content_base64 只能二选一');
+    let buffer;
+    let filename = String(args?.filename ?? '').trim();
+    if (pathValue !== '') {
+      if (filename === '') filename = basename(pathValue);
+      buffer = await readFile(pathValue);
+      if (buffer.length > MAX_UPLOAD_BYTES) throw new Error(`[redmine] 附件超过 ${MAX_UPLOAD_BYTES} 字节上限`);
+      if (buffer.length === 0) throw new Error('[redmine] 附件为空');
+    } else if (typeof base64Value === 'string' && base64Value.trim() !== '') {
+      const cleaned = base64Value.replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
+      if (cleaned.length > Math.ceil(MAX_UPLOAD_BYTES / 3) * 4 + 16) throw new Error('[redmine] 附件超过 50 MiB 上限');
+      buffer = Buffer.from(cleaned, 'base64');
+      if (buffer.length === 0) throw new Error('[redmine] 附件内容为空或 base64 无效');
+      if (buffer.length > MAX_UPLOAD_BYTES) throw new Error('[redmine] 附件超过 50 MiB 上限');
+    } else {
+      throw new Error('[redmine] attachment_upload 需要 content_base64 或 file_path');
+    }
+    filename = basename(filename);
+    if (filename === '' || filename === '.' || filename === '..') throw new Error('[redmine] 文件名无效');
+    const contentType = String(args?.content_type ?? inferContentType(filename)).trim() || 'application/octet-stream';
+    const { data } = await sendBinary(inst, '/uploads.json', buffer, { query: { filename }, signal: ctx?.signal });
+    const token = data?.upload?.token;
+    if (typeof token !== 'string' || token.trim() === '') throw new Error('[redmine] 服务器未返回有效的上传 token');
+    return result('redmine', 'attachment_upload', {
+      summary: `已上传附件 ${filename}（${buffer.length} 字节）`,
+      lines: [`- 附件=${filename} 大小=${buffer.length} 字节 token=${token.slice(0, 12)}…`],
+      items: [{ instance: inst.name, token, filename, content_type: contentType, size: buffer.length }],
+      meta: { upload: { token, filename, content_type: contentType, size: buffer.length } },
+      note: '把返回的 token 与 filename 作为 uploads:[{token,filename}] 传给 issue_create / issue_update / issue_comment / wiki_update。',
+    });
+  }
+
+  /** 新建或更新 Wiki 页面（带 version 乐观锁时 409 转为可读冲突）。 */
+  async function wikiUpdate(args, ctx, inst) {
+    const project = String(args?.project ?? '').trim();
+    const wikiPage = String(args?.wiki_page ?? args?.title ?? '').trim();
+    if (project === '') throw new Error('[redmine] wiki_update 需要 project（项目 identifier）');
+    if (wikiPage === '') throw new Error('[redmine] wiki_update 需要 wiki_page（页面标题）');
+    if (args?.text === undefined || args?.text === null) throw new Error('[redmine] wiki_update 需要 text');
+    const page = { text: String(args.text) };
+    if (typeof args?.comments === 'string' && args.comments.trim() !== '') page.comments = args.comments.trim();
+    if (args?.version !== undefined && String(args.version).trim() !== '') page.version = requirePositiveInt(args.version, 'version');
+    const uploads = normalizeUploads(args?.uploads);
+    if (uploads !== undefined && uploads.length > 0) page.uploads = uploads;
+    const projSeg = encodeURIComponent(project);
+    const titleSeg = encodeURIComponent(wikiPage);
+    try {
+      await sendJson(inst, 'PUT', `/projects/${projSeg}/wiki/${titleSeg}.json`, { wiki_page: page }, { signal: ctx?.signal });
+    } catch (error) {
+      if (error instanceof OfficeHttpError && error.status === 409) {
+        throw new Error('[redmine] Wiki 已被其他人修改，请刷新页面后重试');
+      }
+      throw error;
+    }
+    let version;
+    try {
+      const data = await getJson(inst, `/projects/${projSeg}/wiki/${titleSeg}.json`, { signal: ctx?.signal });
+      version = data?.wiki_page?.version;
+    } catch { /* 忽略回读失败 */ }
+    return result('redmine', 'wiki_update', {
+      summary: `已保存 Wiki ${project}/${wikiPage}${version !== undefined ? `（v${version}）` : ''}`,
+      lines: [
+        `- 项目=${project} 标题=${wikiPage}${version !== undefined ? ` 版本=${version}` : ''}${uploads !== undefined && uploads.length > 0 ? ` 附件=${uploads.length}` : ''}`,
+        `- 链接=${inst.baseUrl}/projects/${projSeg}/wiki/${titleSeg}`,
+      ],
+      items: [{ instance: inst.name, project, wiki_page: wikiPage, version: version ?? null }],
+    });
+  }
+
+  /** 新建工单关联。 */
+  async function relationCreate(args, ctx, inst) {
+    const issueId = requirePositiveInt(args?.issue_id, 'issue_id');
+    const targetId = requirePositiveInt(args?.target_issue_id ?? args?.issue_to_id, 'target_issue_id');
+    if (issueId === targetId) throw new Error('[redmine] 不能关联工单自身');
+    const relationType = String(args?.relation_type ?? 'relates').trim() || 'relates';
+    if (!RELATION_TYPES.has(relationType)) throw new Error(`[redmine] 不支持的 relation_type：${relationType}`);
+    const { data } = await sendJson(inst, 'POST', `/issues/${issueId}/relations.json`, {
+      relation: { issue_to_id: targetId, relation_type: relationType },
+    }, { signal: ctx?.signal });
+    const relation = data?.relation ?? {};
+    return result('redmine', 'relation_create', {
+      summary: `已创建关联：${relation.relation_type ?? relationType} #${issueId} ↔ #${targetId}`,
+      lines: [`- #${issueId} ${relation.relation_type ?? relationType} #${targetId}${relation.id ? `（relation #${relation.id}）` : ''}`],
+      items: [{ instance: inst.name, id: relation.id, issue_id: issueId, target_issue_id: targetId, relation_type: relation.relation_type ?? relationType }],
+    });
+  }
+
+  /** 读取检查项当前 done 状态；返回 null 表示无法读取。 */
+  async function readChecklistDone(inst, issueId, itemId, signal) {
+    try {
+      const data = await getJson(inst, `/issues/${issueId}/checklists.json`, { signal });
+      const list = Array.isArray(data?.checklists) ? data.checklists : [];
+      const found = list.find((item) => item?.id === itemId);
+      if (found) return found.is_done === true;
+    } catch { /* 继续尝试 issue include */ }
+    try {
+      const data = await getJson(inst, `/issues/${issueId}.json`, { signal, query: { include: 'checklists' } });
+      const list = Array.isArray(data?.issue?.checklists) ? data.issue.checklists : [];
+      const found = list.find((item) => item?.id === itemId);
+      if (found) return found.is_done === true;
+    } catch { /* ignore */ }
+    return null;
+  }
+
+  /** 切换检查清单项（兼容多种 Redmine Checklists 插件端点，并回读确认）。 */
+  async function checklistToggle(args, ctx, inst) {
+    const issueId = requirePositiveInt(args?.issue_id, 'issue_id');
+    const itemId = requirePositiveInt(args?.item_id, 'item_id');
+    if (typeof args?.done !== 'boolean') throw new Error('[redmine] checklist_toggle 需要布尔 done');
+    const done = args.done;
+    const subject = typeof args?.subject === 'string' ? args.subject.trim() : '';
+    const checklistPayload = { is_done: done };
+    const issueItemPayload = { id: itemId, is_done: done };
+    if (subject !== '') {
+      checklistPayload.subject = subject;
+      issueItemPayload.subject = subject;
+    }
+    const attempts = [
+      () => sendJson(inst, 'PUT', `/checklists/${itemId}.json`, { checklist: checklistPayload }, { signal: ctx?.signal }),
+      () => sendForm(inst, 'PUT', `/checklists/done/${itemId}`, `is_done=${done}`, { signal: ctx?.signal }),
+      () => sendForm(inst, 'PUT', `/checklists/${itemId}/done`, `is_done=${done}`, { signal: ctx?.signal }),
+      () => sendJson(inst, 'PUT', `/issues/${issueId}.json`, { issue: { checklists_attributes: [issueItemPayload] } }, { signal: ctx?.signal }),
+    ];
+    let lastError;
+    let anyOk = false;
+    let mismatch = false;
+    for (const attempt of attempts) {
+      try {
+        await attempt();
+      } catch (error) {
+        if (error instanceof OfficeHttpError && error.status === 401) throw error;
+        lastError = error;
+        continue;
+      }
+      anyOk = true;
+      const actual = await readChecklistDone(inst, issueId, itemId, ctx?.signal);
+      if (actual === null || actual === done) {
+        return result('redmine', 'checklist_toggle', {
+          summary: `已${done ? '勾选' : '取消勾选'}检查项 #${itemId}（工单 #${issueId}）`,
+          lines: [`- 工单=#${issueId} 检查项=#${itemId}${subject ? ` 标题=${subject}` : ''} done=${done}`],
+          items: [{ instance: inst.name, issue_id: issueId, item_id: itemId, done, subject }],
+        });
+      }
+      mismatch = true;
+    }
+    if (mismatch || anyOk) throw new Error('[redmine] 检查项未能写入服务器，请检查插件权限或服务端接口');
+    throw lastError ?? new Error('[redmine] 检查项更新失败');
+  }
+
   const description = [
-    `只读查询 Redmine（默认实例：${defaultInstance.baseUrl}，可用实例：${instances.map((item) => item.name).join(' / ')}）的项目、issue、wiki、工时与全局搜索；`
-    + '并提供「我的问题 / 关注问题 / 最近更新」个人视图（类似 Redmine Notification 浏览器插件），支持多实例集中管理。',
+    `查询并操作 Redmine（默认实例：${defaultInstance.baseUrl}，可用实例：${instances.map((item) => item.name).join(' / ')}）的工单、Wiki、工时与搜索；支持评论、编辑/新建工单/子任务、登记/编辑/删除工时、上传附件、Wiki 编辑、工单关联与检查清单。`,
+    'Redmine 是唯一开放写入的平台；其他四个平台仍强制只读。写操作会真实修改线上数据，请确认目标与参数；删除工时前请确认记录编号。',
     '参数 action 必填，取值与语义：',
     'current_user=当前 API Key 对应的用户；',
     'projects=项目列表（分页 limit≤100、offset）；',
     'issues=issue 列表（默认查询全部状态 status_id=*，可按 project/tracker_id/status_id/assigned_to_id/author_id/watcher_id/subject/fixed_version_id 过滤，分页 limit≤100）；',
-    'issue=单个 issue 详情（issue_id 必填，含最近评论 journals）；',
-    'wiki=项目 wiki 页面正文（project 必填；wiki_page 省略时返回 wiki 目录；中文标题自动 URL 编码）；',
+    'issue=单个 issue 详情（issue_id 必填，含最近评论；full=true 时返回编辑表单所需的 ID、完整描述、关联、附件、检查项）；',
+    'wiki=项目 wiki 页面正文（project 必填；wiki_page 省略时返回目录；中文标题自动 URL 编码；full=true 返回编辑用完整正文）；',
     'time_entries=工时记录（默认 user_id=me；from/to 为 YYYY-MM-DD，区间含边界；分页）；',
-    'weekly_time=本周工时（只读）：默认统计本周一～周日，可传 from/to（YYYY-MM-DD，最多 31 天）与 instance=all；'
-    + '按天汇总（meta.days）并返回 issue 标题、项目、活动与备注；不提供编辑/删除；',
+    'weekly_time=本周工时（读取）：默认统计本周一～周日，可传 from/to（YYYY-MM-DD，最多 31 天）与 instance=all；按天汇总（meta.days）并返回 issue 标题、项目、活动与备注；',
     'search=全局搜索（query 必填，可用 scope 限定范围）；',
-    'my_issues=我的问题：role=all 时同时返回「指派给我 / 我关注（watcher）/ 我报告的问题（author）」三类（role 可选 all/assigned/watched/reported；state 默认 open；'
-    + '可按 status_id/fixed_version_id/project/subject/since/from/to 过滤；reported（我报告的问题，author_id=me）默认按 id/created_on/updated_on 倒序；'
-    + 'include_notes=true 时拉取前 10 条的最新讨论/评论；支持 instance=all 聚合全部实例）；',
-    'my_updates=最近有更新的我的问题（默认 since=24h、include_notes=true，其余参数同 my_issues；用于「有更新提醒」场景）；',
-    'filter_options=筛选选项：返回状态列表与目标版本列表（可传 projects=项目id/identifier 列表；省略时从我的问题 top10 推断项目；instance=all 可聚合）；',
-    'instances=列出已配置的 Redmine 实例（不返回 apiKey；probe=true 时逐个探测当前用户与连通性）。',
+    'my_issues=我的问题：role=all 时同时返回「指派给我 / 我关注（watcher）/ 我报告的问题（author）」三类（role 可选 all/assigned/watched/reported；state 默认 open；可按 status_id/fixed_version_id/project/subject/since/from/to 过滤；reported 默认按 id/created_on/updated_on 倒序；include_notes=true 时拉取前 10 条最新讨论；支持 instance=all 聚合）；',
+    'my_updates=最近有更新的我的问题（默认 since=24h、include_notes=true，其余参数同 my_issues）；',
+    'filter_options=筛选选项：返回状态列表与目标版本列表（可传 projects=项目id/identifier 列表；instance=all 可聚合）；',
+    'instances=列出已配置的 Redmine 实例（不返回 apiKey；probe=true 时逐个探测）；',
+    'write_options=写表单选项：项目、跟踪器、状态、优先级、工时活动，以及指定 project_id 的版本、类别、成员与自定义字段；',
+    'issue_create=新建工单/子任务（project_id、subject 必填；可传 description/tracker_id/status_id/priority_id/assigned_to_id/category_id/fixed_version_id/parent_issue_id/start_date/due_date/estimated_hours/done_ratio/is_private/custom_fields/uploads）；',
+    'issue_update=编辑工单（issue_id 必填；可传任意可编辑字段与 notes/private_notes/uploads；传 expected_updated_on 时若服务端 updated_on 已变化则拒绝，避免覆盖他人修改）；',
+    'issue_comment=给工单追加评论/附件（issue_id、notes 或 uploads 至少一个；private_notes 可选）；',
+    'time_entry_create=登记工时（issue_id 或 project_id、hours、activity_id 必填；spent_on 默认今天；comments 可选）；',
+    'time_entry_update=编辑工时（time_entry_id、hours、activity_id 必填；可改 issue_id/project_id/spent_on/comments）；',
+    'time_entry_delete=删除工时（time_entry_id 必填；不可恢复）；',
+    'wiki_update=新建/更新 Wiki（project、wiki_page、text 必填；version 做乐观锁；comments/uploads 可选）；',
+    'attachment_upload=上传附件（filename 与 content_base64 或 file_path 二选一，最大 50 MiB；返回 token，用作 uploads:[{token,filename}]）；',
+    'relation_create=创建工单关联（issue_id、target_issue_id 必填；relation_type 默认 relates）；',
+    'checklist_toggle=切换检查项（issue_id、item_id、done 必填；兼容多种 Redmine Checklists 插件端点）；',
     '所有 action 都可用 instance 参数选择实例（省略=默认实例；my_issues/my_updates/filter_options/weekly_time 支持 instance=all）。',
-    '所有查询只读；返回 {platform, action, summary?, counts?, lines?, items?, total?, note?, meta?}，lines 为中文紧凑行。',
+    '返回 {platform, action, summary?, counts?, lines?, items?, total?, note?, meta?}，lines 为中文紧凑行。',
   ].join('');
 
   return [officeTool({
@@ -1401,12 +2260,30 @@ export function createRedmineTools(config) {
       action: {
         type: 'string',
         required: true,
-        enum: ['current_user', 'projects', 'issues', 'issue', 'wiki', 'time_entries', 'weekly_time', 'search', 'my_issues', 'my_updates', 'filter_options', 'instances'],
-        description: '要执行的操作：current_user / projects / issues / issue / wiki / time_entries / weekly_time / search / my_issues / my_updates / filter_options / instances',
+        enum: [
+          'current_user', 'projects', 'issues', 'issue', 'wiki', 'time_entries', 'weekly_time', 'search',
+          'my_issues', 'my_updates', 'filter_options', 'instances', 'write_options',
+          'issue_create', 'issue_update', 'issue_comment',
+          'time_entry_create', 'time_entry_update', 'time_entry_delete',
+          'wiki_update', 'attachment_upload', 'relation_create', 'checklist_toggle',
+        ],
+        description: '要执行的操作：current_user / projects / issues / issue / wiki / time_entries / weekly_time / search / my_issues / my_updates / filter_options / instances / write_options / issue_create / issue_update / issue_comment / time_entry_create / time_entry_update / time_entry_delete / wiki_update / attachment_upload / relation_create / checklist_toggle',
       },
       issue_id: {
         type: 'integer',
-        description: 'issue 编号；仅 action=issue 时必填，如 157945',
+        description: 'issue 编号；action=issue / issue_update / issue_comment / relation_create / checklist_toggle 必填，如 157945',
+      },
+      time_entry_id: {
+        type: 'integer',
+        description: '工时记录编号；action=time_entry_update / time_entry_delete 必填',
+      },
+      full: {
+        type: 'boolean',
+        description: 'action=issue 或 wiki 用：true 返回编辑表单所需的完整内容（issue：完整描述上限 50000 字符、关联、附件、检查项；wiki：完整正文上限 500000 字符）；普通读取仍按默认长度截断',
+      },
+      project_id: {
+        type: 'string',
+        description: '项目 id 或 identifier；action=issue_create 必填；write_options 可选（返回该项目的版本/类别/成员/自定义字段）',
       },
       instance: {
         type: 'string',
@@ -1423,7 +2300,7 @@ export function createRedmineTools(config) {
       },
       fixed_version_id: {
         type: 'string',
-        description: '目标版本（Redmine fixed_version）过滤，可传版本 id（如 412）、"*"=任意版本、"none"/"!*"=未设置目标版本；用于 issues / my_issues / my_updates',
+        description: '目标版本（Redmine fixed_version）过滤，可传版本 id、"*"=任意版本、"none"/"!*"=未设置；写入时传数字 id，0 或空串表示清空（issue_update）',
       },
       projects: {
         type: 'string',
@@ -1443,20 +2320,24 @@ export function createRedmineTools(config) {
       },
       project: {
         type: 'string',
-        description: '项目标识：identifier（如 auto、dbackup2）或数字 id（如 32）；action=wiki 时必填 identifier，action=issues/time_entries 时可选',
+        description: '项目标识：identifier（如 auto、dbackup2）或数字 id；action=wiki 必填 identifier，action=issues/time_entries 可选',
       },
       wiki_page: {
         type: 'string',
-        description: 'wiki 页面标题（如「自动化测试_Quick_Start」，中文自动编码）；仅 action=wiki，省略则返回 wiki 目录 index',
+        description: 'wiki 页面标题（如「自动化测试_Quick_Start」，中文自动编码）；action=wiki 省略则返回目录；action=wiki_update 必填',
       },
       status_id: {
         type: 'string',
-        description: 'issue 状态过滤；issues 默认 "*" 表示全部状态，my_issues 默认 open；支持 open/closed/* 或数字 id（来自 filter_options）；不要省略时 Redmine 只返回 open',
+        description: 'issue 状态：读取过滤时支持 open/closed/* 或数字 id；issue_create / issue_update 写操作传数字 id（新建可省略）',
       },
-      tracker_id: { type: 'integer', description: 'issue 跟踪器 id 过滤（如 Bug=1、Test=5）；仅 action=issues' },
-      assigned_to_id: { type: 'string', description: '指派人过滤，可传 "me" 或用户 id；仅 action=issues' },
+      tracker_id: { type: 'integer', description: '跟踪器 id（如 Bug=1、Test=5）；用于 issues 过滤与 issue_create / issue_update' },
+      priority_id: { type: 'integer', description: '优先级 id；用于 issue_create / issue_update' },
+      category_id: { type: 'string', description: '项目类别 id；用于 issue_create / issue_update，0 或空串表示清空' },
+      parent_issue_id: { type: 'integer', description: '父工单 id（用于新建子任务或改父任务）；issue_update 传 0 表示清空' },
+      assigned_to_id: { type: 'string', description: '指派人：读取过滤可传 "me" 或用户 id；写入传用户/组 id、"me"；issue_update 传 0 或空串清空' },
       author_id: { type: 'string', description: '作者过滤，可传 "me" 或用户 id；仅 action=issues' },
-      subject: { type: 'string', description: 'issue 标题关键字过滤；用于 issues / my_issues / my_updates' },
+      subject: { type: 'string', description: 'issue 标题：读取时为关键字过滤；issue_create / issue_update 时为标题（新建必填）' },
+      description: { type: 'string', description: '工单描述（Markdown/Textile 原文）；用于 issue_create / issue_update；issue_update 传空串可清空' },
       watcher_id: { type: 'string', description: '关注者过滤，可传 "me" 或用户 id；仅 action=issues' },
       sort: { type: 'string', description: '排序，如 "updated_on:desc"、"spent_on:desc"；默认按更新时间/工时日期倒序' },
       user_id: { type: 'string', description: '工时记录的用户，"me"（默认，API Key 本人）或数字 id；仅 action=time_entries' },
@@ -1469,6 +2350,54 @@ export function createRedmineTools(config) {
       },
       limit: { type: 'integer', description: '每页条数，默认 20，最大 100' },
       offset: { type: 'integer', description: '分页偏移，默认 0；按 limit 递增翻页' },
+      notes: { type: 'string', description: '工单评论/备注；issue_comment 需要 notes 或 uploads 至少一个；issue_update 可附带' },
+      private_notes: { type: 'boolean', description: '评论是否私密；用于 issue_comment / issue_update' },
+      expected_updated_on: { type: 'string', description: 'issue_update 乐观锁：传入读取到的 updated_on；服务端已变化时拒绝并返回冲突（不覆盖他人修改）' },
+      activity_id: { type: 'integer', description: '工时活动 id（从 write_options 的 activities 获取）；time_entry_create / time_entry_update 必填' },
+      hours: { type: 'string', description: '工时，支持 "1.5"、"1:30"、"2h"、"1.5小时"；必须大于 0 且不超过 1000；time_entry_create / time_entry_update 必填' },
+      spent_on: { type: 'string', description: '工时日期 YYYY-MM-DD；time_entry_create 省略为今天，time_entry_update 省略为不改' },
+      comments: { type: 'string', description: '工时备注或 Wiki 修改说明；用于 time_entry_create / time_entry_update / wiki_update' },
+      uploads: {
+        type: 'array',
+        description: '已上传附件数组 [{token, filename, content_type?}]；先用 attachment_upload 获取 token；可用于 issue_create / issue_update / issue_comment / wiki_update',
+        items: {
+          type: 'object',
+          properties: {
+            token: { type: 'string' },
+            filename: { type: 'string' },
+            content_type: { type: 'string' },
+          },
+          required: ['token', 'filename'],
+        },
+      },
+      custom_fields: {
+        type: 'array',
+        description: '自定义字段 [{id, value}]；value 可以是字符串/数字/数组；用于 issue_create / issue_update',
+        items: {
+          type: 'object',
+          properties: { id: { type: 'integer' }, value: {} },
+          required: ['id', 'value'],
+        },
+      },
+      start_date: { type: 'string', description: '开始日期 YYYY-MM-DD；用于 issue_create / issue_update；issue_update 传空串清空' },
+      due_date: { type: 'string', description: '截止日期 YYYY-MM-DD；用于 issue_create / issue_update；issue_update 传空串清空' },
+      estimated_hours: { type: 'number', description: '预估工时（小时）；用于 issue_create / issue_update；issue_update 传 0 或空表示清空' },
+      done_ratio: { type: 'integer', description: '完成度 0～100；用于 issue_create / issue_update' },
+      is_private: { type: 'boolean', description: '工单是否私密；用于 issue_create / issue_update' },
+      text: { type: 'string', description: 'Wiki 页面正文原文（Textile）；wiki_update 必填（可为空字符串）' },
+      version: { type: 'integer', description: 'Wiki 版本号；wiki_update 传入时做乐观锁，冲突返回 409 可读错误' },
+      target_issue_id: { type: 'integer', description: '关联目标工单 id；relation_create 必填' },
+      relation_type: {
+        type: 'string',
+        enum: ['relates', 'duplicates', 'duplicated', 'blocks', 'blocked', 'precedes', 'follows', 'copied_to', 'copied_from'],
+        description: '工单关联类型；relation_create 可选，默认 relates',
+      },
+      item_id: { type: 'integer', description: '检查项 id；checklist_toggle 必填' },
+      done: { type: 'boolean', description: '检查项目标状态；checklist_toggle 必填' },
+      filename: { type: 'string', description: '附件文件名；attachment_upload 使用 file_path 时可省略（取 basename）' },
+      content_base64: { type: 'string', description: '附件内容 base64（也可带 data: 前缀）；attachment_upload 与 file_path 二选一；最大 50 MiB' },
+      file_path: { type: 'string', description: '本机附件路径；attachment_upload 用，直接从 Host 文件系统读取（最大 50 MiB）；与 content_base64 二选一' },
+      content_type: { type: 'string', description: '附件 MIME 类型；省略时按扩展名推断' },
     },
     execute: dispatch({
       current_user: withInstance(currentUser),
@@ -1483,8 +2412,23 @@ export function createRedmineTools(config) {
       my_updates: myUpdates,
       filter_options: filterOptions,
       instances: instancesList,
+      write_options: withInstance(writeOptions),
+      issue_create: withInstance(issueCreate),
+      issue_update: withInstance(issueUpdate),
+      issue_comment: withInstance(issueComment),
+      time_entry_create: withInstance(timeEntryCreate),
+      time_entry_update: withInstance(timeEntryUpdate),
+      time_entry_delete: withInstance(timeEntryDelete),
+      wiki_update: withInstance(wikiUpdate),
+      attachment_upload: withInstance(attachmentUpload),
+      relation_create: withInstance(relationCreate),
+      checklist_toggle: withInstance(checklistToggle),
     }, 'redmine'),
-    isConcurrencySafe: () => true,
+    isConcurrencySafe: (args) => !REDMINE_WRITE_ACTIONS.has(args?.action),
     callTitle: (args) => `Redmine: ${args?.action ?? 'query'}`,
+    callKind: (args) => {
+      if (args?.action === 'time_entry_delete') return 'delete';
+      return REDMINE_WRITE_ACTIONS.has(args?.action) ? 'edit' : 'fetch';
+    },
   })];
 }

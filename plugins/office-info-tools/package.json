@@ -1,7 +1,7 @@
 {
   "name": "@local/office-info-tools",
-  "version": "1.8.0",
-  "description": "公司办公网站信息查询工具（强制只读）：Redmine / License / MeterSphere / OpenStack / GitLab，含办公看板侧边栏（本周工时只读视图）、首次使用初始化登录信息（凭据存 DSH 凭据存储，不随包分发）与 GitHub Release 在线升级。",
+  "version": "2.0.0",
+  "description": "公司办公网站信息工具：Redmine 受控读写（工单、评论、工时、Wiki、附件、关联、检查清单），License / MeterSphere / OpenStack / GitLab 强制只读；含办公看板侧边栏（本周工时、写操作表单）、首次使用初始化登录信息（凭据存 DSH 凭据存储，不随包分发）与 GitHub Release 在线升级。",
   "private": true,
   "type": "module",
   "exports": {

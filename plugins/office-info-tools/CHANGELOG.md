@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0 (2026-12-23)
+
+对齐 RedDesk v0.3.19 的写操作能力，同时保留其他平台强制只读策略：
+
+- **Redmine 写能力**：新增 `issue_create` / `issue_update` / `issue_comment`、`time_entry_create` / `time_entry_update` / `time_entry_delete`、`wiki_update`、`attachment_upload`、`relation_create`、`checklist_toggle`，以及写入元数据读取 `write_options`；工单编辑支持乐观锁冲突检测（`expected_updated_on`）与字段清空。
+- **办公看板写入口**：Redmine 页签提供「新建工单」「Wiki 编辑」「关联/清单」工具栏；问题卡片支持评论、编辑与子任务；本周工时支持登记、编辑与二次确认删除；工单/评论/Wiki 支持附件上传（Host 原始二进制上传路由，单文件上限 50 MiB）。
+- **读完补齐**：`issue` 支持 `full=true` 返回完整描述、关联、附件、允许状态与检查清单；`wiki` 支持 `full=true` 返回完整正文；本周工时条目带上 `activity_id`，便于直接编辑。
+- **策略调整**：仅 Redmine 开放受控写 action；传输层仅放行声明 `platform='redmine'` 且命中 Redmine 写端点白名单的 POST/PUT/DELETE。License / MeterSphere / OpenStack / GitLab 仍强制只读，其他写请求继续在发出前失败关闭；不提供删除工单/评论/附件、Wiki 删除或项目/用户管理等超出 RedDesk 范围的写操作。
+- **测试**：新增 `test/redmine-write.test.mjs`（mock Redmine 覆盖创建/更新/冲突/删除/上传/关联/清单）、`test/upload-route.test.mjs`（原始上传路由与 health 策略）；客户端静态检查、只读策略、在线升级测试同步更新。
+
 ## 1.8.0 (2026-12-22)
 
 参考 RedDesk v0.3.19 的「本周工时」发布内容，同时保持本插件强制只读：

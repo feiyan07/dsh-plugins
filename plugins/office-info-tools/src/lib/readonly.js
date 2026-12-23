@@ -1,25 +1,33 @@
 /**
- * 强制只读（READ_ONLY）策略。
+ * 平台写入策略：Redmine 读写，其余四个平台强制只读。
  *
- * 本插件定位为「公司办公网站信息查询」，所有工具一律只读。策略分两层，
- * 且没有任何开关、配置项或参数可以绕过：
+ * 策略分两层：
  *
- * 1) 工具层：工具只暴露只读 action；历史上存在的写 action（License 申请、
- *    OpenStack 虚拟机生命周期/删除）已从工具中移除，若被显式点名则给出明确的
- *    拒绝原因，而不是含糊的「未知 action」。
- * 2) 传输层：`src/lib/http.js` 的每个请求在发出前都经过 `assertReadOnlyRequest()`，
- *    PUT/PATCH/DELETE 一律拒绝，POST 只放行只读查询端点白名单
- *    （Keystone 换 token、MeterSphere 列表查询）。即使将来有人误加了写代码，
- *    请求也会在发出前失败关闭。
+ * 1) 工具层：`office_redmine` 暴露受控的写 action（工单、评论、工时、Wiki、
+ *    附件、关联、检查清单）；`office_license` / `office_metersphere` /
+ *    `office_openstack` / `office_gitlab` 仍只暴露只读 action，历史写 action
+ *    被点名时给出明确拒绝原因。
+ * 2) 传输层：`src/lib/http.js` 的每个请求在发出前都经过 `assertReadOnlyRequest()`。
+ *    - GET/HEAD/OPTIONS 放行；
+ *    - 仅当调用方声明 `platform: 'redmine'` 且方法与路径命中 Redmine 写端点
+ *      白名单时，才放行 POST/PUT/DELETE；
+ *    - 其他 POST 只放行只读查询白名单（Keystone 换 token、MeterSphere 列表查询）；
+ *    - 其他平台/其他端点一律失败关闭。
  *
  * @module office-info-tools/readonly
  */
 
 /** 策略标识，供文档与测试引用。 */
-export const POLICY_NAME = 'READ_ONLY';
+export const POLICY_NAME = 'REDMINE_READ_WRITE';
 
-/** 恒为 true：本插件强制只读，不支持配置为可写。 */
-export const READ_ONLY = true;
+/** 插件整体不再只读（仅 Redmine 可写）。 */
+export const READ_ONLY = false;
+
+/** 仍强制只读的平台。 */
+export const READ_ONLY_PLATFORMS = Object.freeze(['license', 'metersphere', 'openstack', 'gitlab']);
+
+/** 允许受控写入的平台。 */
+export const WRITABLE_PLATFORMS = Object.freeze(['redmine']);
 
 /** 允许的 HTTP 方法（幂等读取类）。 */
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -38,11 +46,29 @@ const READ_ONLY_POST_PATTERNS = [
   /\/api\/api\/testcase\/list\/\d+\/\d+$/,  // MeterSphere：接口用例列表
 ];
 
-/** 违反只读策略时抛出。 */
+/**
+ * Redmine 受控写端点白名单。只有声明 platform='redmine' 的请求才会命中。
+ * 仅覆盖 RedDesk 对齐所需的工单、评论、工时、Wiki、附件、关联和检查清单端点。
+ */
+const REDMINE_WRITE_PATTERNS = [
+  { method: 'POST', pattern: /\/issues\.json$/ },                 // 新建工单
+  { method: 'PUT', pattern: /\/issues\/\d+\.json$/ },             // 编辑工单 / 评论 / 检查清单回退
+  { method: 'POST', pattern: /\/issues\/\d+\/relations\.json$/ }, // 新建关联
+  { method: 'POST', pattern: /\/time_entries\.json$/ },           // 登记工时
+  { method: 'PUT', pattern: /\/time_entries\/\d+\.json$/ },       // 编辑工时
+  { method: 'DELETE', pattern: /\/time_entries\/\d+\.json$/ },    // 删除工时
+  { method: 'POST', pattern: /\/uploads\.json$/ },                // 上传附件
+  { method: 'PUT', pattern: /\/projects\/[^/]+\/wiki\/.+\.json$/ }, // 新建/编辑 Wiki
+  { method: 'PUT', pattern: /\/checklists\/\d+\.json$/ },         // 检查清单（插件端点）
+  { method: 'PUT', pattern: /\/checklists\/done\/\d+\/?$/ },      // 检查清单（插件端点）
+  { method: 'PUT', pattern: /\/checklists\/\d+\/done\/?$/ },      // 检查清单（插件端点）
+];
+
+/** 违反策略时抛出。 */
 export class ReadOnlyViolation extends Error {
   /**
    * @param {string} message
-   * @param {{method?: string, url?: string, action?: string}} [details]
+   * @param {{method?: string, url?: string, action?: string, platform?: string}} [details]
    */
   constructor(message, details = {}) {
     super(message);
@@ -51,6 +77,7 @@ export class ReadOnlyViolation extends Error {
     if (details.method !== undefined) this.method = details.method;
     if (details.url !== undefined) this.url = details.url;
     if (details.action !== undefined) this.action = details.action;
+    if (details.platform !== undefined) this.platform = details.platform;
   }
 }
 
@@ -78,25 +105,39 @@ export function isReadOnlyPostAllowed(url) {
 }
 
 /**
- * 传输层校验：在发出请求前调用，违反只读策略直接抛错。
+ * 判断一个请求是否为 Redmine 受控写端点。
  * @param {string} method
  * @param {string} url
+ * @returns {boolean}
+ */
+export function isRedmineWriteAllowed(method, url) {
+  const verb = String(method ?? 'GET').toUpperCase();
+  const pathname = pathnameOf(url);
+  return REDMINE_WRITE_PATTERNS.some((item) => item.method === verb && item.pattern.test(pathname));
+}
+
+/**
+ * 传输层校验：在发出请求前调用，违反策略直接抛错。
+ * @param {string} method
+ * @param {string} url
+ * @param {{platform?: string}} [options]
  * @returns {void}
  */
-export function assertReadOnlyRequest(method, url) {
+export function assertReadOnlyRequest(method, url, options = {}) {
   const verb = String(method ?? 'GET').toUpperCase();
   if (SAFE_METHODS.has(verb)) return;
+  const platform = String(options?.platform ?? '').toLowerCase();
+  if (platform === 'redmine' && isRedmineWriteAllowed(verb, url)) return;
   if (verb === 'POST' && isReadOnlyPostAllowed(url)) return;
   throw new ReadOnlyViolation(
-    `已拒绝 ${verb} ${url}：本插件强制只读（${POLICY_NAME}），`
-    + '只允许 GET/HEAD/OPTIONS；POST 仅放行只读查询端点（Keystone 换 token、MeterSphere 列表查询）。'
-    + '如需写操作，请直接在对应平台界面操作。',
-    { method: verb, url },
+    `已拒绝 ${verb} ${url}：仅 Redmine 已开放受控写端点（工单、评论、工时、Wiki、附件、关联、检查清单）；`
+    + 'License / MeterSphere / OpenStack / GitLab 仍强制只读，Redmine 的非白名单请求也会被拒绝。',
+    { method: verb, url, platform: platform || undefined },
   );
 }
 
 /**
- * 工具层校验：写 action 已从工具移除，被点名时给出明确原因。
+ * 工具层校验：仍只读的平台若被点名写 action，给出明确原因。
  * @param {string} platform
  * @param {string} action
  * @param {readonly string[]} readActions 该工具当前开放的只读 action
@@ -104,9 +145,9 @@ export function assertReadOnlyRequest(method, url) {
  */
 export function blockedActionError(platform, action, readActions) {
   return new ReadOnlyViolation(
-    `[${platform}] 已拒绝 action=${action}：本插件强制只读（${POLICY_NAME}），`
+    `[${platform}] 已拒绝 action=${action}：该平台仍强制只读（READ_ONLY；整体策略 ${POLICY_NAME}），`
     + '该操作会修改线上状态，已从工具中移除。'
     + `可用只读 action：${readActions.join(' / ')}。`,
-    { action },
+    { action, platform },
   );
 }

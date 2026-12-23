@@ -1,8 +1,8 @@
 {
   "meta": {
     "title": "办公网站信息工具",
-    "description": "查询公司 Redmine、License 授权系统、MeterSphere 测试平台、OpenStack 云平台与 GitLab 代码平台的实时信息；含个人工作台与「办公看板」侧边栏（我的 MR/待办未读、我的 Redmine 问题/关注/我报告的问题/更新、只读本周工时、多实例管理、状态与目标版本筛选、自动刷新与新动态提醒）。首次使用在初始化界面录入登录凭据，凭据保存在本机 DSH 凭据存储，不随插件包分发。全部只读，不提供任何写操作；支持从 GitHub Release 在线检查并升级插件。"
+    "description": "查询公司 Redmine、License 授权系统、MeterSphere 测试平台、OpenStack 云平台与 GitLab 代码平台的实时信息；含个人工作台与「办公看板」侧边栏（我的 MR/待办未读、我的 Redmine 问题/关注/我报告的问题/更新、本周工时与登记/编辑/删除、工单新增/编辑/评论、Wiki/附件/关联/检查清单、多实例管理、状态与目标版本筛选、自动刷新与新动态提醒）。首次使用在初始化界面录入登录凭据，凭据保存在本机 DSH 凭据存储，不随插件包分发。Redmine 受控读写，其余四个平台强制只读；支持从 GitHub Release 在线检查并升级插件。"
   },
   "panel.title": "办公看板",
-  "panel.description": "查看我的 GitLab MR/待办与 Redmine 问题更新、本周工时（只读）"
+  "panel.description": "查看 GitLab MR/待办与 Redmine 问题；本周工时、工单、评论、Wiki、附件、关联与检查清单；Redmine 可写，其他平台只读"
 }

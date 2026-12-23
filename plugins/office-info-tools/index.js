@@ -2,15 +2,16 @@
  * 公司办公网站信息查询工具 —— 宿主插件入口。
  *
  * 一个 bundle 插入一个 Host 插件，注册五个模型可直接调用的工具：
- *   office_redmine     Redmine 项目 / issue / wiki / 工时（只读）
+ *   office_redmine     Redmine 项目 / issue / wiki / 工时（读写：工单、评论、工时、Wiki、附件、关联、清单）
  *   office_license     License 授权系统（用户、授权次数、审批、产品、模块）
  *   office_metersphere MeterSphere 工作空间 / 项目 / 测试计划 / 用例 / 报告
  *   office_openstack   OpenStack 服务器 / 镜像 / 卷 / 配额 / 网络
  *   office_gitlab      GitLab 项目 / 分支 / 提交 / 文件 / Issue / MR / Pipeline
  *
- * 强制只读：五个工具全部只读。工具层移除了所有写 action，传输层对每个请求做
- * 方法校验（PUT/PATCH/DELETE 一律拒绝，POST 仅放行只读查询白名单），见
- * src/lib/readonly.js。该策略没有配置开关，无法通过参数或环境变量绕过。
+ * 写入策略：仅 Redmine 开放受控写 action；License / MeterSphere / OpenStack /
+ * GitLab 仍强制只读。工具层只暴露白名单写 action，传输层按 platform='redmine'
+ * 与 Redmine 写端点白名单放行 POST/PUT/DELETE，其他写请求在发出前失败关闭，见
+ * src/lib/readonly.js。该策略没有关闭写保护的开关。
  *
  * 登录凭据：打包版不内置任何 API Key / 密码 / token。首次打开办公看板时由初始化界面录入，
  * 保存在 DSH 凭据存储（ctx.credentials 的 grant records，scope=office-info-tools）中；
@@ -28,12 +29,17 @@ import {
   getPluginInfo,
   resolveUpdateSettings,
 } from './src/lib/update.js';
+import {
+  READ_ONLY,
+  READ_ONLY_PLATFORMS,
+  WRITABLE_PLATFORMS,
+} from './src/lib/readonly.js';
 
 export const name = 'office-info-tools';
 
 
-/** 插件级只读声明：始终为 true，供文档/测试引用（策略实现在 src/lib/readonly.js）。 */
-export const READ_ONLY = true;
+/** 兼容导出：插件整体不再只读；平台策略见 READ_ONLY_PLATFORMS / WRITABLE_PLATFORMS。 */
+export { READ_ONLY, READ_ONLY_PLATFORMS, WRITABLE_PLATFORMS };
 
 /** 内置默认配置：只保留站点地址等非敏感项；登录凭据全部为空，由初始化界面或环境变量提供。 */
 export const DEFAULT_CONFIG = {
@@ -122,6 +128,8 @@ export const inject = ['webServer', 'tools', 'connection'];
 
 const API_PREFIX = '/office-info/api';
 const BODY_LIMIT = 256 * 1024;
+/** Redmine 附件上传原始请求体上限（与 RedDesk / Redmine 上传上限一致）。 */
+const UPLOAD_BODY_LIMIT = 50 * 1024 * 1024;
 
 class ApiError extends Error {
   constructor(code, message, status = 400) {
@@ -416,6 +424,24 @@ function readJsonBody(req) {
   });
 }
 
+function readBufferBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > limit) {
+        reject(new ApiError('body-too-large', '请求体过大', 413));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
 function writeJson(res, status, body) {
   res.statusCode = status;
   res.setHeader('content-type', 'application/json; charset=utf-8');
@@ -433,7 +459,7 @@ function routeTail(url) {
   return pathname.slice(API_PREFIX.length).replace(/^\/+/, '');
 }
 
-function createRouteHandler(ctx, handlers) {
+function createRouteHandler(ctx, handlers, rawHandlers = {}) {
   return (req, res) => {
     let rejection;
     try {
@@ -451,6 +477,22 @@ function createRouteHandler(ctx, handlers) {
       return;
     }
     const tail = routeTail(req?.url);
+    if (tail !== undefined && Object.hasOwn(rawHandlers, tail)) {
+      let query;
+      try {
+        query = new URL(req.url ?? '/', 'http://dsh.internal').searchParams;
+      } catch {
+        query = new URLSearchParams();
+      }
+      readBufferBody(req, UPLOAD_BODY_LIMIT)
+        .then((body) => rawHandlers[tail]({ body, query }))
+        .then((value) => writeJson(res, 200, { ok: true, value }))
+        .catch((error) => {
+          const status = Number.isInteger(error?.status) ? error.status : 500;
+          writeJson(res, status, { ok: false, error: { code: error?.code ?? 'error', message: error?.message ?? String(error) } });
+        });
+      return;
+    }
     if (tail === undefined || tail === '' || !Object.hasOwn(handlers, tail)) {
       writeJson(res, 404, { ok: false, error: { code: 'not-found', message: `未知方法 ${String(tail)}` } });
       return;
@@ -466,7 +508,7 @@ function createRouteHandler(ctx, handlers) {
 }
 
 /**
- * 插件入口：注册五个平台的工具（全部强制只读）+ 侧边栏 UI 所需的只读 HTTP API。
+ * 插件入口：注册五个平台的工具（Redmine 受控读写，其余四个只读）+ 侧边栏 UI 所需 HTTP API。
  * @param {any} ctx cordis 上下文
  * @param {Record<string, any>} [config] patch config
  */
@@ -563,6 +605,11 @@ export function apply(ctx, config = {}) {
           },
           gitlab: { baseUrl: resolved.gitlab.baseUrl },
           plugin: { ...getPluginInfo() },
+          policy: {
+            redmine: 'read-write',
+            readOnlyPlatforms: [...READ_ONLY_PLATFORMS],
+            writablePlatforms: [...WRITABLE_PLATFORMS],
+          },
           ui: {
             tabId: '@local/office-info-tools:workbench',
             api: API_PREFIX,
@@ -676,10 +723,25 @@ export function apply(ctx, config = {}) {
       license: async (payload) => { await waitRuntime(); return executeByName(definitions, 'office_license', payload); },
       openstack: async (payload) => { await waitRuntime(); return executeByName(definitions, 'office_openstack', payload); },
     };
+    const rawHandlers = {
+      'redmine-upload': async ({ body, query }) => {
+        await waitRuntime();
+        const filename = String(query.get('filename') ?? '').trim() || 'attachment';
+        const instance = String(query.get('instance') ?? '').trim();
+        const definition = definitions.find((item) => item.name === 'office_redmine');
+        if (!definition) throw new Error('未找到工具 office_redmine');
+        return definition.execute({
+          action: 'attachment_upload',
+          filename,
+          content_base64: body.toString('base64'),
+          ...(instance !== '' ? { instance } : {}),
+        }, { callId: 'office-info-upload', signal: AbortSignal.timeout(120000) });
+      },
+    };
     const dispose = webServer.register({
       kind: 'prefix',
       path: API_PREFIX,
-      handler: createRouteHandler(ctx, handlers),
+      handler: createRouteHandler(ctx, handlers, rawHandlers),
     });
     if (typeof dispose === 'function') {
       if (typeof ctx.effect === 'function') {

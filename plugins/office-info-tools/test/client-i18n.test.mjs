@@ -35,9 +35,25 @@ for (const key of ['setupTitle', 'setupUpdateTitle', 'setupSave', 'setupNoStore'
 for (const key of ['updateCheck', 'updateApply', 'updateUpToDate', 'updateAvailable', 'updateFailed', 'updateReasonNotUpdatable']) {
   assert.ok(zh.has(key) && en.has(key), `应包含在线升级文案 ${key}`);
 }
-for (const key of ['weekTimeTitle', 'weekTimeRange', 'weekTimeEmpty', 'weekTimeNoEntries', 'weekTimeReadOnly', 'weekTimeReadOnlyBadge', 'weekTimeHint', 'weekTimeError', 'weekTimePartial', 'weekTimeRefreshFailed', 'weekdayMon', 'weekdaySun']) {
+for (const key of ['weekTimeTitle', 'weekTimeRange', 'weekTimeEmpty', 'weekTimeNoEntries', 'weekTimeEditableBadge', 'weekTimeHint', 'weekTimeError', 'weekTimePartial', 'weekTimeRefreshFailed', 'weekdayMon', 'weekdaySun', 'timeAddTitle', 'timeEditTitle', 'timeDeleteConfirm', 'save', 'cancel']) {
   assert.ok(zh.has(key) && en.has(key), `应包含本周工时文案 ${key}`);
 }
+
+assert.match(source, /function IssueCreateDialog\(/, '应存在新建工单弹窗');
+assert.match(source, /function IssueEditDialog\(/, '应存在编辑工单弹窗');
+assert.match(source, /function CommentDialog\(/, '应存在评论弹窗');
+assert.match(source, /function WikiEditorDialog\(/, '应存在 Wiki 编辑弹窗');
+assert.match(source, /function RelationChecklistDialog\(/, '应存在关联/检查清单弹窗');
+assert.match(source, /function AttachmentPicker\(/, '应存在附件上传组件');
+assert.match(source, /function Modal\(/, '应存在写操作弹窗容器');
+for (const action of ['issue_create', 'issue_update', 'issue_comment', 'time_entry_create', 'time_entry_update', 'time_entry_delete', 'wiki_update', 'relation_create', 'checklist_toggle']) {
+  assert.ok(source.includes(`'${action}'`), `客户端应调用 Redmine 写 action ${action}`);
+}
+assert.match(source, /redmine-upload/, '附件上传应使用 Host 原始上传路由');
+assert.match(source, /action: 'checklist_toggle'/, '检查清单应调用 checklist_toggle');
+assert.match(source, /action: 'relation_create'/, '关联应调用 relation_create');
+assert.match(source, /action: 'wiki_update'/, 'Wiki 应调用 wiki_update');
+assert.ok(!/weekTimeReadOnly/.test(source), 'Redmine 工时应移除只读提示');
 assert.match(source, /function SetupWizard\(/, '应存在初始化向导组件');
 assert.match(source, /callHost\('setup'/, '初始化保存应调用 setup 路由');
 assert.match(source, /type: field\.kind === 'secret' \? 'password'/, '密钥字段应使用密码输入框');
@@ -47,9 +63,11 @@ assert.match(source, /setupStatus\.required === true \|\| setupOpen === true/, '
 assert.match(source, /callHost\('update', \{ action: 'check' \}\)/, '检查更新应调用 Host update 路由');
 assert.match(source, /callHost\('update', \{ action: 'apply', version: target \}\)/, '在线升级应调用 Host update 路由并提交目标版本');
 assert.match(source, /function UpdateNotice\(/, '应存在在线升级提示组件');
-assert.match(source, /function WeekTimeSection\(/, '应存在只读本周工时组件');
-assert.match(source, /h\(WeekTimePanel, \{ t, tick: store\.tick, instance: 'all' \}\)/, 'Redmine 面板应内嵌本周工时面板');
-assert.match(source, /weekTimeReadOnly/, '本周工时应明确只读限制');
+assert.match(source, /function WeekTimeSection\(/, '应存在本周工时组件');
+assert.match(source, /h\(WeekTimePanel, \{ t, tick: store\.tick, instance: 'all'/, 'Redmine 面板应内嵌本周工时面板');
+assert.match(source, /weekTimeEditableBadge/, '本周工时应标识可写');
+assert.match(source, /function TimeEntryEditor\(/, '应存在工时编辑弹窗');
+assert.match(source, /action: editing \? 'time_entry_update' : 'time_entry_create'/, '工时应支持登记/编辑');
 assert.match(source, /function WeekTimePanel\(/, '应存在独立取数的本周工时面板');
 assert.match(source, /callHost\('redmine', \{ action: 'weekly_time', instance \}\)/, '周工时面板应通过 redmine 路由独立取数');
 assert.ok(source.includes("h(Link, { href: item.web_url || item.url }, '#' + item.id)"), 'Redmine 问题编号应渲染为可点击链接');
