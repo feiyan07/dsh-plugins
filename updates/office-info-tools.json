@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "name": "@local/office-info-tools",
-  "version": "1.8.0",
-  "tag": "office-info-tools-v1.8.0",
-  "commit": "675d836f40affdbfe4722e29b54b1d96fc65cb98",
+  "version": "2.0.0",
+  "tag": "office-info-tools-v2.0.0",
+  "commit": "75a3be8c6d6ae1a34ac5c827b729587ba949b956",
   "path": "plugins/office-info-tools",
   "repository": "https://github.com/feiyan07/dsh-plugins",
-  "publishedAt": "2026-12-22T08:08:28.944Z",
-  "notes": "参考 RedDesk v0.3.19 的「本周工时」发布内容，同时保持本插件强制只读：\n\n- 新增只读「本周工时」：Redmine 页签顶部显示本周（周一至周日）总工时与 7 天概览；点击某天展开明细（工时、活动、项目、issue 标题与链接、备注），支持刷新、空日/空周、错误与只读提示；数据由卡片独立请求，不阻塞 overview 首屏与 GitLab 数据。\n- 新增 `office_redmine` 只读 action `weekly_time`：默认本周一至周日，可传 `from`/`to`（最多 31 天）与 `instance=all`；分页拉取工时并批量补全 issue 标题与链接；单实例最多 500 条；部分实例失败时保留其余实例数据。\n- `/office-info/api/overview` 不请求工时；本周工时通过 `POST /office-info/api/redmine`（`weekly_time`）独立加载，失败只在卡片内降级，不影响 GitLab 与问题数据。\n- RedDesk v0.3.19 的工时编辑/删除未实现：插件保持强制只读，界面明确提示到 Redmine 中编辑；传输层只读拦截不变。\n- 新增离线测试：`test/weekly-time.test.mjs`（11 项）、`test/weekly-route.test.mjs`（3 项）；其余旧测试通过。"
+  "publishedAt": "2026-12-23T03:25:11.847Z",
+  "notes": "对齐 RedDesk v0.3.19 的写操作能力，同时保留其他平台强制只读策略：\n\n- **Redmine 写能力**：新增 `issue_create` / `issue_update` / `issue_comment`、`time_entry_create` / `time_entry_update` / `time_entry_delete`、`wiki_update`、`attachment_upload`、`relation_create`、`checklist_toggle`，以及写入元数据读取 `write_options`；工单编辑支持乐观锁冲突检测（`expected_updated_on`）与字段清空。\n- **办公看板写入口**：Redmine 页签提供「新建工单」「Wiki 编辑」「关联/清单」工具栏；问题卡片支持评论、编辑与子任务；本周工时支持登记、编辑与二次确认删除；工单/评论/Wiki 支持附件上传（Host 原始二进制上传路由，单文件上限 50 MiB）。\n- **读完补齐**：`issue` 支持 `full=true` 返回完整描述、关联、附件、允许状态与检查清单；`wiki` 支持 `full=true` 返回完整正文；本周工时条目带上 `activity_id`，便于直接编辑。\n- **策略调整**：仅 Redmine 开放受控写 action；传输层仅放行声明 `platform='redmine'` 且命中 Redmine 写端点白名单的 POST/PUT/DELETE。License / MeterSphere / OpenStack / GitLab 仍强制只读，其他写请求继续在发出前失败关闭；不提供删除工单/评论/附件、Wiki 删除或项目/用户管理等超出 RedDesk 范围的写操作。\n- **测试**：新增 `test/redmine-write.test.mjs`（mock Redmine 覆盖创建/更新/冲突/删除/上传/关联/清单）、`test/upload-route.test.mjs`（原始上传路由与 health 策略）；客户端静态检查、只读策略、在线升级测试同步更新。"
 }
