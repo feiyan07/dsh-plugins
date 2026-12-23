@@ -38,6 +38,9 @@ for (const key of ['updateCheck', 'updateApply', 'updateUpToDate', 'updateAvaila
 for (const key of ['weekTimeTitle', 'weekTimeRange', 'weekTimeEmpty', 'weekTimeNoEntries', 'weekTimeEditableBadge', 'weekTimeHint', 'weekTimeError', 'weekTimePartial', 'weekTimeRefreshFailed', 'weekdayMon', 'weekdaySun', 'timeAddTitle', 'timeEditTitle', 'timeDeleteConfirm', 'save', 'cancel']) {
   assert.ok(zh.has(key) && en.has(key), `应包含本周工时文案 ${key}`);
 }
+for (const key of ['issueDetailTitle', 'issueOpenDetail', 'issueOpenExternal', 'issueDetailEdit', 'issueDetailNoDescription', 'issueDetailRelations', 'issueDetailChildren', 'issueDetailCustomFields']) {
+  assert.ok(zh.has(key) && en.has(key), `应包含工单详情文案 ${key}`);
+}
 
 assert.match(source, /function IssueCreateDialog\(/, '应存在新建工单弹窗');
 assert.match(source, /function IssueEditDialog\(/, '应存在编辑工单弹窗');
@@ -70,7 +73,14 @@ assert.match(source, /function TimeEntryEditor\(/, '应存在工时编辑弹窗'
 assert.match(source, /action: editing \? 'time_entry_update' : 'time_entry_create'/, '工时应支持登记/编辑');
 assert.match(source, /function WeekTimePanel\(/, '应存在独立取数的本周工时面板');
 assert.match(source, /callHost\('redmine', \{ action: 'weekly_time', instance \}\)/, '周工时面板应通过 redmine 路由独立取数');
-assert.ok(source.includes("h(Link, { href: item.web_url || item.url }, '#' + item.id)"), 'Redmine 问题编号应渲染为可点击链接');
+assert.match(source, /function IssueDetailDialog\(/, '应存在工单详情弹窗');
+assert.match(source, /if \(writeDialog\.type === 'detail'\)/, '应渲染工单详情弹窗分支');
+assert.match(source, /action: 'issue', issue_id: item\.id, full: true, instance: item\.instance/, '工单详情应读取 full 数据');
+assert.match(source, /onOpen: \(it\) => openIssueDialog\('detail', it\)/, 'Redmine 问题编号应打开站内详情');
+assert.ok(!source.includes("h(Link, { href: item.web_url || item.url }, '#' + item.id)"), 'Redmine 问题编号不应再打开外部链接');
+assert.ok(source.includes("onEdit: (issue) => setWriteDialog({ type: 'edit', item: issue })"), '详情中应支持直接进入编辑');
+assert.match(source, /onIssueOpen: \(entry\) => \{/, '本周工时问题编号应进入站内详情');
+assert.match(source, /event\.issueId !== undefined && event\.issueId !== null/, 'Redmine 新动态通知应进入站内详情');
 assert.match(source, /function IssueCard\(/, '应存在 Redmine 问题卡片组件');
 const setupCall = source.slice(source.indexOf('function SetupWizard'), source.indexOf('function Panel'));
 assert.ok(!/localStorage|writeStorage|SETTINGS_KEY|SEEN_KEY|EVENTS_KEY/.test(setupCall), '初始化表单不得写浏览器 localStorage');

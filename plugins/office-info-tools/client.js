@@ -201,6 +201,14 @@ window.__ModuleLoader__.load({
       issueCreateTitle: '新建工单',
       issueSubtaskTitle: '新建子任务（父工单 #{id}）',
       issueEditTitle: '编辑工单 #{id}',
+      issueDetailTitle: '工单详情 #{id}',
+      issueOpenDetail: '查看工单详情并编辑',
+      issueOpenExternal: '在 Redmine 打开',
+      issueDetailEdit: '编辑工单',
+      issueDetailNoDescription: '暂无描述',
+      issueDetailRelations: '关联',
+      issueDetailChildren: '子任务',
+      issueDetailCustomFields: '自定义字段',
       issueCommentTitle: '评论工单 #{id}',
       issueCreateSubmit: '创建工单',
       issueUpdateSubmit: '保存修改',
@@ -512,6 +520,14 @@ window.__ModuleLoader__.load({
       issueCreateTitle: 'New issue',
       issueSubtaskTitle: 'New subtask of #{id}',
       issueEditTitle: 'Edit issue #{id}',
+      issueDetailTitle: 'Issue details #{id}',
+      issueOpenDetail: 'View issue details and edit',
+      issueOpenExternal: 'Open in Redmine',
+      issueDetailEdit: 'Edit issue',
+      issueDetailNoDescription: 'No description',
+      issueDetailRelations: 'Relations',
+      issueDetailChildren: 'Subtasks',
+      issueDetailCustomFields: 'Custom fields',
       issueCommentTitle: 'Comment on issue #{id}',
       issueCreateSubmit: 'Create issue',
       issueUpdateSubmit: 'Save changes',
@@ -1082,11 +1098,11 @@ window.__ModuleLoader__.load({
               const created = Date.parse(item.created_on ?? '') || 0;
               const isNew = redmineSeededAt > 0 && created >= redmineSeededAt;
               if (isNew) {
-                events.push({ id: `issue-new:${key}:${current.updated_on}`, kind: 'issue_new', issueId: item.id, subject: current.subject, url });
+                events.push({ id: `issue-new:${key}:${current.updated_on}`, kind: 'issue_new', issueId: item.id, instance, subject: current.subject, url });
               } else if (current.new_notes_count > 0) {
                 events.push({
                   id: `issue-update:${key}:${current.updated_on}:${notesCount ?? ''}`,
-                  kind: 'issue_update', issueId: item.id, subject: current.subject,
+                  kind: 'issue_update', issueId: item.id, instance, subject: current.subject,
                   prevNotes: null, notes: notesCount, newNotes: current.new_notes_count, url,
                 });
               }
@@ -1100,7 +1116,7 @@ window.__ModuleLoader__.load({
               if (notesUp || (!notesAvailable && updatedChanged && freshNotes)) {
                 events.push({
                   id: `issue-update:${key}:${current.updated_on}:${notesCount ?? ''}`,
-                  kind: 'issue_update', issueId: item.id, subject: current.subject,
+                  kind: 'issue_update', issueId: item.id, instance, subject: current.subject,
                   prevNotes: previous.notes_count ?? null, notes: notesCount,
                   newNotes: current.new_notes_count, url,
                 });
@@ -1500,6 +1516,13 @@ window.__ModuleLoader__.load({
       }, children);
     }
 
+    /** 站内链接按钮：替代 Redmine 外链，点击进入详情而不跳转。 */
+    const inlineLinkButtonStyle = {
+      border: 'none', background: 'transparent', padding: 0, margin: 0, font: 'inherit',
+      color: 'var(--dsw-alias-brand-primary)', cursor: 'pointer', textAlign: 'left',
+      lineHeight: 'inherit', textDecoration: 'none', wordBreak: 'break-word',
+    };
+
     const WEEKDAY_KEYS = ['weekdayMon', 'weekdayTue', 'weekdayWed', 'weekdayThu', 'weekdayFri', 'weekdaySat', 'weekdaySun'];
     const WEEK_TIME_DETAILS_ID = 'office-week-time-day-details';
     let weekTimeCache = null;
@@ -1527,7 +1550,7 @@ window.__ModuleLoader__.load({
       };
     }
 
-    function WeekTimeEntry({ entry, t, showInstance, onEdit, onDelete }) {
+    function WeekTimeEntry({ entry, t, showInstance, onEdit, onDelete, onIssueOpen }) {
       const [confirming, setConfirming] = useState(false);
       const [deleting, setDeleting] = useState(false);
       const [deleteError, setDeleteError] = useState(null);
@@ -1574,7 +1597,14 @@ window.__ModuleLoader__.load({
           ),
         ),
         hasIssue || subject ? h('div', { style: { fontSize: 12, lineHeight: 1.5, wordBreak: 'break-word' } },
-          hasIssue ? h(Link, { href: entry.issue_url }, '#' + entry.issue_id) : null,
+          hasIssue
+            ? (onIssueOpen
+              ? h('button', {
+                type: 'button', onClick: () => onIssueOpen(entry), title: t('issueOpenDetail'),
+                style: inlineLinkButtonStyle,
+              }, '#' + entry.issue_id)
+              : h(Link, { href: entry.issue_url }, '#' + entry.issue_id))
+            : null,
           subject ? (hasIssue ? ' ' : '') + subject : null,
         ) : null,
         comments ? h('div', {
@@ -1876,7 +1906,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function WeekTimeSection({ t, weekly, error, busy, onRefresh, onAdd, onEdit, onDelete }) {
+    function WeekTimeSection({ t, weekly, error, busy, onRefresh, onAdd, onEdit, onDelete, onIssueOpen }) {
       const [selectedDate, setSelectedDate] = useState(null);
       const days = Array.isArray(weekly?.days) ? weekly.days : [];
       const items = Array.isArray(weekly?.items) ? weekly.items : [];
@@ -2007,7 +2037,7 @@ window.__ModuleLoader__.load({
           ? h(Line, null, t('weekTimeNoEntries'))
           : selectedEntries.map((entry, index) => h(WeekTimeEntry, {
             key: [entry.instance || '', entry.id ?? 'x', entry.spent_on || '', index].join('-'),
-            entry, t, showInstance: showInstances, onEdit, onDelete,
+            entry, t, showInstance: showInstances, onEdit, onDelete, onIssueOpen,
           })),
       ) : null;
 
@@ -2032,7 +2062,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function WeekTimePanel({ t, tick, instance = 'all', onNotice }) {
+    function WeekTimePanel({ t, tick, instance = 'all', onNotice, onIssueOpen }) {
       const [state, setState] = useState(() => ({
         data: weekTimeCache,
         loading: weekTimeCache === null,
@@ -2085,6 +2115,7 @@ window.__ModuleLoader__.load({
           onAdd: () => setEditor({ entry: null }),
           onEdit: (entry) => setEditor({ entry }),
           onDelete: deleteEntry,
+          onIssueOpen,
         }),
         editor ? h(TimeEntryEditor, {
           key: editor.entry ? 'edit-' + editor.entry.id : 'add',
@@ -2427,6 +2458,178 @@ window.__ModuleLoader__.load({
           h(AttachmentPicker, { t, instance, uploads: form.uploads, onChange: (uploads) => setField('uploads', uploads), disabled: saving || optionsLoading })),
         optionsError ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-state-error-primary)' } }, optionsError) : null,
         h('div', { style: { fontSize: 10, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, t('writeHint')),
+      );
+    }
+
+    function IssueDetailDialog({ t, item, onClose, onEdit, onOpenIssue }) {
+      const [state, setState] = useState({ loading: true, error: null, issue: null });
+      const [reloadToken, setReloadToken] = useState(0);
+
+      useEffect(() => {
+        let cancelled = false;
+        setState({ loading: true, error: null, issue: null });
+        callHost('redmine', { action: 'issue', issue_id: item.id, full: true, instance: item.instance })
+          .then((res) => {
+            if (cancelled) return;
+            const issue = res?.items?.[0];
+            if (!issue) throw new Error(t('issueLookupMissing', { id: item.id }));
+            setState({ loading: false, error: null, issue });
+          })
+          .catch((loadError) => {
+            if (!cancelled) setState({ loading: false, error: String(loadError?.message ?? loadError), issue: null });
+          });
+        return () => { cancelled = true; };
+      }, [item.id, item.instance, reloadToken]);
+
+      const issue = state.issue;
+      const title = t('issueDetailTitle', { id: item.id });
+      const footer = h(SmallButton, { onClick: onClose }, t('close'));
+
+      if (state.loading) {
+        return h(Modal, { t, title, onClose, footer, width: 760 }, h(Line, null, t('loading')));
+      }
+      if (state.error || !issue) {
+        return h(Modal, { t, title, onClose, footer, width: 760 },
+          h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)', wordBreak: 'break-word' } },
+            t('error') + ': ' + (state.error || t('issueLookupMissing', { id: item.id }))),
+          h('div', null, h(SmallButton, { onClick: () => setReloadToken((value) => value + 1) }, t('retry'))),
+        );
+      }
+
+      const description = typeof issue.description_full === 'string' ? issue.description_full : (issue.description || '');
+      const relations = Array.isArray(issue.relations) ? issue.relations : [];
+      const children = Array.isArray(issue.children) ? issue.children : [];
+      const attachments = Array.isArray(issue.attachments) ? issue.attachments : [];
+      const checklists = Array.isArray(issue.checklists) ? issue.checklists : [];
+      const notes = Array.isArray(issue.notes) ? issue.notes : [];
+      const customFields = (Array.isArray(issue.custom_fields) ? issue.custom_fields : []).filter((field) => {
+        const value = field?.value;
+        if (value === null || value === undefined) return false;
+        if (typeof value === 'string') return value.trim() !== '';
+        if (Array.isArray(value)) return value.length > 0;
+        return true;
+      });
+      const relationTypeLabels = {
+        relates: t('relationType_relates'), duplicates: t('relationType_duplicates'), duplicated: t('relationType_duplicated'),
+        blocks: t('relationType_blocks'), blocked: t('relationType_blocked'), precedes: t('relationType_precedes'),
+        follows: t('relationType_follows'), copied_to: t('relationType_copied_to'), copied_from: t('relationType_copied_from'),
+      };
+      const relationTargetId = (relation) => (Number(relation.issue_id) === Number(issue.id) ? relation.issue_to_id : relation.issue_id);
+      const baseUrl = String(issue.web_url || item.web_url || '').replace(/\/issues\/\d+$/, '');
+      const openRelated = (issueId) => {
+        if (!issueId || !onOpenIssue) return;
+        onOpenIssue({
+          id: issueId,
+          instance: issue.instance || item.instance,
+          web_url: baseUrl ? baseUrl + '/issues/' + issueId : '',
+        });
+      };
+      const sectionTitle = (label, count) => h('div', { style: { fontSize: 12, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' } },
+        label + (count !== undefined ? ' (' + count + ')' : ''));
+      const scrollBox = (rows) => h('div', {
+        style: {
+          display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 150, overflowY: 'auto',
+          padding: '6px 8px', background: 'var(--dsw-alias-bg-layer-1)',
+          border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8,
+        },
+      }, ...rows);
+      const meta = (label, value) => (value === undefined || value === null || value === ''
+        ? null
+        : h('div', { key: label, style: { display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 } },
+          h('span', { style: { fontSize: 10, color: 'var(--dsw-alias-label-secondary)' } }, label),
+          h('span', { style: { fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-primary)', wordBreak: 'break-word' } }, value)));
+      const metaItems = [
+        meta(t('fieldProject'), issue.project),
+        meta(t('fieldTracker'), issue.tracker),
+        meta(t('fieldStatus'), issue.status),
+        meta(t('fieldPriority'), issue.priority),
+        meta(t('fieldAssignee'), issue.assigned_to || t('fieldUnassigned')),
+        meta(t('by'), issue.author),
+        meta(t('created'), formatTime(issue.created_on)),
+        meta(t('updated'), formatTime(issue.updated_on)),
+        meta(t('fieldStartDate'), issue.start_date),
+        meta(t('fieldDueDate'), issue.due_date),
+        meta(t('fieldEstimate'), issue.estimated_hours !== undefined && issue.estimated_hours !== null ? issue.estimated_hours + ' h' : ''),
+        meta(t('fieldProgress'), issue.done_ratio !== undefined && issue.done_ratio !== null ? issue.done_ratio + '%' : ''),
+        meta(t('spentHours'), issue.spent_hours !== undefined && issue.spent_hours !== null && Number(issue.spent_hours) > 0 ? issue.spent_hours + ' h' : ''),
+        meta(t('versionFilter'), issue.fixed_version),
+        meta(t('fieldCategory'), issue.category),
+        meta(t('fieldParent'), issue.parent_id
+          ? h('button', { type: 'button', style: inlineLinkButtonStyle, onClick: () => openRelated(issue.parent_id), title: t('issueOpenDetail') }, '#' + issue.parent_id)
+          : null),
+      ].filter(Boolean);
+      const formatFieldValue = (value) => {
+        if (Array.isArray(value)) return value.join('、');
+        if (value !== null && typeof value === 'object') return JSON.stringify(value);
+        return String(value);
+      };
+      const attachmentRows = attachments.map((file) => {
+        const href = baseUrl && file.id !== undefined
+          ? baseUrl + '/attachments/download/' + file.id + '/' + encodeURIComponent(String(file.filename || 'attachment'))
+          : '';
+        const size = Number(file.filesize) > 0 ? Math.max(1, Math.round(Number(file.filesize) / 1024)) + ' KB' : '';
+        return h('div', { key: file.id, style: { fontSize: 12, lineHeight: 1.5, wordBreak: 'break-word' } },
+          href ? h(Link, { href }, file.filename || ('#' + file.id)) : (file.filename || ('#' + file.id)),
+          size ? h('span', { style: { marginLeft: 6, fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, size) : null);
+      });
+      const relationRows = relations.map((relation) => {
+        const targetId = relationTargetId(relation);
+        return h('div', { key: relation.id, style: { fontSize: 12, lineHeight: 1.5, wordBreak: 'break-word' } },
+          h('button', { type: 'button', style: inlineLinkButtonStyle, onClick: () => openRelated(targetId), title: t('issueOpenDetail') }, '#' + targetId),
+          ' ',
+          relationTypeLabels[relation.relation_type] || relation.relation_type || '');
+      });
+      const childRows = children.map((child) => h('div', { key: child.id, style: { fontSize: 12, lineHeight: 1.5, wordBreak: 'break-word' } },
+        h('button', { type: 'button', style: inlineLinkButtonStyle, onClick: () => openRelated(child.id), title: t('issueOpenDetail') }, '#' + child.id),
+        ' ',
+        child.subject || '',
+        child.status ? h('span', { style: { marginLeft: 6, fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, child.status) : null,
+      ));
+      const checklistRows = checklists.map((entry) => (entry.is_section
+        ? h('div', { key: entry.id, style: { fontSize: 12, fontWeight: 600, paddingTop: 2 } }, entry.subject || ('#' + entry.id))
+        : h('label', { key: entry.id, style: { display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, lineHeight: 1.5 } },
+          h('input', { type: 'checkbox', checked: entry.is_done === true, readOnly: true, disabled: true, style: { marginTop: 2 } }),
+          h('span', { style: { textDecoration: entry.is_done ? 'line-through' : 'none', overflowWrap: 'anywhere' } }, entry.subject || ('#' + entry.id)))));
+      const customFieldRows = customFields.map((field) => h('div', { key: field.id, style: { fontSize: 12, lineHeight: 1.5, wordBreak: 'break-word' } },
+        h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, field.name + ': '),
+        h('span', null, formatFieldValue(field.value))));
+      const noteRows = notes.slice(-3).map((note) => h('div', { key: note.id, style: { fontSize: 12, lineHeight: 1.5, wordBreak: 'break-word' } },
+        h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
+          (note.user || '?') + ' · ' + (formatTime(note.created_on) || '-')),
+        h('div', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, note.notes || '')));
+      const topActions = h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+        onEdit ? h(SmallButton, { onClick: () => onEdit(issue), title: t('issueDetailEdit') }, t('issueDetailEdit')) : null,
+        (issue.web_url || item.web_url)
+          ? h(Link, { href: issue.web_url || item.web_url }, t('issueOpenExternal'))
+          : null);
+
+      return h(Modal, { t, title, onClose, footer, width: 760 },
+        topActions,
+        metaItems.length > 0 ? h('div', {
+          style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '6px 14px' },
+        }, ...metaItems) : null,
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          sectionTitle(t('fieldDescription')),
+          h('div', {
+            style: {
+              fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+              maxHeight: 240, overflowY: 'auto', padding: '8px 10px',
+              background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8,
+            },
+          }, description || t('issueDetailNoDescription'))),
+        relations.length > 0 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          sectionTitle(t('issueDetailRelations'), relations.length), scrollBox(relationRows)) : null,
+        children.length > 0 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          sectionTitle(t('issueDetailChildren'), children.length), scrollBox(childRows)) : null,
+        attachments.length > 0 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          sectionTitle(t('fieldAttachments'), attachments.length), scrollBox(attachmentRows)) : null,
+        customFields.length > 0 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          sectionTitle(t('issueDetailCustomFields')), scrollBox(customFieldRows)) : null,
+        checklists.length > 0 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          sectionTitle(t('checklistTitle'), checklists.length), scrollBox(checklistRows)) : null,
+        notes.length > 0 ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          sectionTitle(t('fieldNotes'), Number.isInteger(issue.journals_count) ? issue.journals_count : notes.length),
+          scrollBox(noteRows)) : null,
       );
     }
 
@@ -3035,7 +3238,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function IssueCard({ item, t, onEdit, onComment, onSubtask }) {
+    function IssueCard({ item, t, onOpen, onEdit, onComment, onSubtask }) {
       const status = String(item.status || '');
       const closed = item.is_closed || status === 'Closed' || status === '已关闭';
       const d = item.discussion || {};
@@ -3049,9 +3252,15 @@ window.__ModuleLoader__.load({
         h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8 } },
           h('div', { style: { minWidth: 0 } },
             h('div', { style: { fontSize: 13, color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, wordBreak: 'break-word' } },
-              h(Link, { href: item.web_url || item.url }, '#' + item.id),
-              ' ',
-              item.subject || ''),
+              onOpen
+                ? h('button', {
+                  type: 'button', onClick: () => onOpen(item), title: t('issueOpenDetail'),
+                  style: { ...inlineLinkButtonStyle, fontSize: 13, color: 'var(--dsw-alias-label-primary)' },
+                },
+                  h('span', { style: { color: 'var(--dsw-alias-brand-primary)' } }, '#' + item.id),
+                  ' ',
+                  item.subject || '')
+                : h(React.Fragment, null, '#' + item.id, ' ', item.subject || '')),
             h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', display: 'flex', flexWrap: 'wrap', gap: '2px 10px' } },
               h('span', null, (item.project_name || item.project || '-') + (item.tracker ? ' · ' + item.tracker : '')),
               h('span', null, t('versionFilter') + ': ' + (item.fixed_version || '—')),
@@ -3137,7 +3346,7 @@ window.__ModuleLoader__.load({
 
     let filterOptionsCache = { key: '', at: 0, data: null };
 
-    function RedminePane({ t }) {
+    function RedminePane({ t, detailRequest, onDetailRequestHandled }) {
       const store = useWorkbench();
       const [role, setRole] = useState('all');
       const [since, setSince] = useState('24h');
@@ -3157,6 +3366,11 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(() => setWriteNotice(null), 5000);
         return () => clearTimeout(timer);
       }, [writeNotice]);
+      useEffect(() => {
+        if (!detailRequest?.item) return;
+        setWriteDialog({ type: 'detail', item: detailRequest.item });
+        onDetailRequestHandled?.();
+      }, [detailRequest]);
       const r = store.data?.redmine;
       const baseIssues = Array.isArray(r?.issues) ? r.issues : [];
       const baseUpdates = Array.isArray(r?.updates) ? r.updates : [];
@@ -3318,6 +3532,16 @@ window.__ModuleLoader__.load({
         }, writeNotice.text)
         : null;
       const dialogs = writeDialog === null ? null : (() => {
+        if (writeDialog.type === 'detail') {
+          return h(IssueDetailDialog, {
+            key: 'detail-' + writeDialog.item.id,
+            t,
+            item: writeDialog.item,
+            onClose: () => setWriteDialog(null),
+            onEdit: (issue) => setWriteDialog({ type: 'edit', item: issue }),
+            onOpenIssue: (related) => setWriteDialog({ type: 'detail', item: related }),
+          });
+        }
         if (writeDialog.type === 'create' || writeDialog.type === 'subtask') {
           return h(IssueCreateDialog, {
             key: writeDialog.type === 'subtask' ? 'subtask-' + writeDialog.parent.id : 'new-issue',
@@ -3389,7 +3613,12 @@ window.__ModuleLoader__.load({
       return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
         noticeNode,
         writeBar,
-        h(WeekTimePanel, { t, tick: store.tick, instance: 'all', onNotice: notify }),
+        h(WeekTimePanel, {
+          t, tick: store.tick, instance: 'all', onNotice: notify,
+          onIssueOpen: (entry) => {
+            if (entry?.issue_id) setWriteDialog({ type: 'detail', item: { id: entry.issue_id, instance: entry.instance, subject: entry.issue_subject, web_url: entry.issue_url } });
+          },
+        }),
         filterBar,
         filterFailed
           ? h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 } },
@@ -3425,6 +3654,7 @@ window.__ModuleLoader__.load({
               : (issueItems.length === 0 ? h(Line, null, t('empty')) :
                 h('div', null, ...issueItems.map((item) => h(IssueCard, {
                   key: (item.instance || '') + '-' + item.id, item, t,
+                  onOpen: (it) => openIssueDialog('detail', it),
                   onComment: (it) => openIssueDialog('comment', it),
                   onEdit: (it) => openIssueDialog('edit', it),
                   onSubtask: (it) => openIssueDialog('subtask', it),
@@ -3443,6 +3673,7 @@ window.__ModuleLoader__.load({
               : (updateItems.length === 0 ? h(Line, null, t('empty')) :
                 h('div', null, ...updateItems.map((item) => h(IssueCard, {
                   key: 'u-' + (item.instance || '') + '-' + item.id, item, t,
+                  onOpen: (it) => openIssueDialog('detail', it),
                   onComment: (it) => openIssueDialog('comment', it),
                   onEdit: (it) => openIssueDialog('edit', it),
                   onSubtask: (it) => openIssueDialog('subtask', it),
@@ -3706,6 +3937,7 @@ window.__ModuleLoader__.load({
       const [setupOpen, setSetupOpen] = useState(false);
       const [healthError, setHealthError] = useState(null);
       const [updateState, setUpdateState] = useState(null);
+      const [detailRequest, setDetailRequest] = useState(null);
 
       useEffect(() => {
         let cancelled = false;
@@ -3773,6 +4005,11 @@ window.__ModuleLoader__.load({
       const settings = store.settings || { autoRefresh: false, intervalMin: 5, desktopNotify: false };
       const newEvents = Array.isArray(store.newEvents) ? store.newEvents : [];
       const lastRefresh = store.lastFetchedAt ? new Date(store.lastFetchedAt) : null;
+      const openRedmineIssue = (issue) => {
+        if (!issue || issue.id === undefined || issue.id === null) return;
+        setTab('redmine');
+        setDetailRequest({ id: Date.now() + Math.random(), item: issue });
+      };
       const timeOptions = { hour: '2-digit', minute: '2-digit' };
       const nextText = settings.autoRefresh && store.nextRefreshAt
         ? t('nextRefresh', { time: new Date(store.nextRefreshAt).toLocaleTimeString([], timeOptions) })
@@ -3975,7 +4212,13 @@ window.__ModuleLoader__.load({
               ...newEvents.slice(0, 4).map((event) => h('div', {
                 key: event.id,
                 style: { fontSize: 12, lineHeight: 1.55, wordBreak: 'break-word' },
-              }, event.url ? h(Link, { href: event.url }, formatEvent(event, t)) : formatEvent(event, t))),
+              }, event.issueId !== undefined && event.issueId !== null
+                ? h('button', {
+                  type: 'button', style: inlineLinkButtonStyle,
+                  title: t('issueOpenDetail'),
+                  onClick: () => openRedmineIssue({ id: event.issueId, instance: event.instance, subject: event.subject, web_url: event.url }),
+                }, formatEvent(event, t))
+                : (event.url ? h(Link, { href: event.url }, formatEvent(event, t)) : formatEvent(event, t)))),
               newEvents.length > 4
                 ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
                   t('moreEvents', { n: newEvents.length - 4 }))
@@ -3984,7 +4227,10 @@ window.__ModuleLoader__.load({
             : null,
           tab === 'gitlab'
             ? h(GitlabPane, { key: 'gitlab', t })
-            : h(RedminePane, { key: 'redmine', t }),
+            : h(RedminePane, {
+              key: 'redmine', t, detailRequest,
+              onDetailRequestHandled: () => setDetailRequest(null),
+            }),
         ),
       );
     }

@@ -46,7 +46,7 @@
 4. 更新本 README 的插件表格，并提交到 `main`。
 5. 按插件版本推送标签 `<plugin-id>-v<version>`，工作流会为该插件创建 Release、更新 `index.json` 与 `updates/<plugin-id>.json`；不同插件互不影响。
 
-当前第一个插件 `office-info-tools` 的发布标签为 `office-info-tools-vX.Y.Z`（例如 `office-info-tools-v2.0.1`）。
+当前第一个插件 `office-info-tools` 的发布标签为 `office-info-tools-vX.Y.Z`（例如 `office-info-tools-v2.0.2`）。
 
 ## 安装与升级
 

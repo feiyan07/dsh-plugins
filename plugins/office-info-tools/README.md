@@ -1,4 +1,4 @@
-# 办公看板插件（Office Info Tools）v2.0.1
+# 办公看板插件（Office Info Tools）v2.0.2
 
 DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 与 Redmine 的个人视图（我的 MR / 待办 / 我的 Redmine 问题 / 我关注 / 我报告的问题 / 最近更新），并提供 Redmine 本周工时、工单/评论/Wiki/附件/关联/检查清单的受控写操作，以及状态与目标版本筛选、自动刷新与新动态提醒。向模型注册五个工具：`office_redmine` 受控读写，License / MeterSphere / OpenStack / GitLab 仍强制只读。v1.7.0 起支持在线检查并升级插件本身；v1.7.1 起仓库改为多插件结构（所有插件位于 `plugins/<plugin-id>/`）；v1.8.0 参考 RedDesk v0.3.19 新增只读本周工时；v2.0.0 进一步对齐 RedDesk v0.3.19 的写操作能力（本周工时登记/编辑/删除、工单新增/编辑/评论、Wiki、附件、关联与检查清单），同时写策略仅对 Redmine 开放。
 
@@ -18,7 +18,7 @@ DSH Host + Client 插件：在右侧栏提供「办公看板」，聚合 GitLab 
 ## 包内容
 
 ```text
-office-info-tools-2.0.1/
+office-info-tools-2.0.2/
 ├── package.json
 ├── index.js              # Host 入口：工具注册 + /office-info/api 路由 + 初始化/凭据存储 + 在线升级
 ├── client.js             # 办公看板侧边栏 UI（含首次初始化、检查更新与 Redmine 写表单）
@@ -69,7 +69,7 @@ plugin_manager(
 
 ### 方式三：本地目录/发布包安装（不启用内在线升级）
 
-从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-2.0.1.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
+从 [Releases](https://github.com/feiyan07/dsh-plugins/releases) 下载 `office-info-tools-2.0.2.tar.gz` 或 `.zip`，解压后通过 **插件 → 添加插件 → 选择本地目录** 安装；也可直接 `install_bundle` 指向解压目录。
 
 这种方式使用本地 `link:`/`path:` 来源，看板仍可「检查更新」看到新版本信息，但不能在插件内一键替换；需要升级时请重新下载发布包，或改用方式一/二。
 
@@ -189,9 +189,9 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 ## 使用
 
 - 右侧栏「办公看板」：GitLab / Redmine 两个页签；Redmine 支持角色（全部 / 指派给我 / 我关注 / 我报告的问题）、状态、目标版本筛选，以及 24 小时 / 7 天更新范围。
-- Redmine 页签顶部「本周工时」（v2.0.0 起可写）：默认统计本周一～周日，显示总工时与 7 天概览；点击某天展开当天明细（工时、活动、项目、issue 标题与链接、备注）。支持「登记工时」、单条「编辑」/「删除」（删除需要二次确认）。
+- Redmine 页签顶部「本周工时」（v2.0.0 起可写）：默认统计本周一～周日，显示总工时与 7 天概览；点击某天展开当天明细（工时、活动、项目、issue 标题（点击进详情）、备注）。支持「登记工时」、单条「编辑」/「删除」（删除需要二次确认）。
 - Redmine 写入口：顶部「写操作」提供「新建工单」「Wiki 编辑」「关联/清单」；问题卡片提供「评论」「编辑」「子任务」。工单、评论、Wiki 表单支持添加附件；工单编辑会携带 `expected_updated_on` 做冲突检测，避免覆盖他人修改。
-- Redmine 问题编号（如 `#157945`）是可点击链接，点击后在新标签页打开对应 Redmine 问题页；MR、待办卡片同样可点击打开来源页面。
+- Redmine 问题编号/标题（如 `#157945`）、本周工时中的 issue 链接以及 Redmine 新动态通知不再跳转外部，点击后在看板内打开**工单详情**；详情内提供「编辑工单」直接编辑，并保留「在 Redmine 打开」外链。GitLab MR、待办等非 Redmine 外链保持原样。
 - 自动刷新：默认关闭，可设 1 / 5 / 10 / 15 分钟；开启后可启用桌面通知（页面打开期间生效）。
 - 在线升级：工具栏「检查更新」→ 有新版本且已从 GitHub 固定 commit 安装时可「立即升级」。
 - 工具：`office_redmine`（受控读写）、`office_license`、`office_metersphere`、`office_openstack`、`office_gitlab`（四个平台仍强制只读，传输层拦截 PUT/PATCH/DELETE 及非白名单 POST）。
@@ -205,6 +205,7 @@ GitLab 也仍支持 `config.gitlab.tokenFile` 或 `OFFICE_GITLAB_TOKEN_FILE` 指
 ### 看板入口
 
 - 顶部「写操作」：**新建工单**、**Wiki 编辑**、**关联/清单**。
+- 工单详情：点击问题编号/标题、本周工时中的 issue 或 Redmine 新动态进入站内详情；详情展示字段、描述、关联、子任务、附件、自定义字段、检查清单和最近评论，并可一键进入编辑表单。
 - 问题卡片：**评论**、**编辑**、**子任务**（在工单卡片底部）。
 - 本周工时：**登记工时**；展开某天后，对单条工时记录 **编辑** 或 **删除**；删除需在行内二次确认。
 - 工单、评论与 Wiki 表单支持附件：选择文件后自动上传取得 token，再随保存提交。单文件上传上限 50 MiB（同时受 Redmine 自身附件上限约束）。
